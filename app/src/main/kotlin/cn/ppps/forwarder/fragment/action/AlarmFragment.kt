@@ -365,7 +365,7 @@ class AlarmFragment : BaseFragment<FragmentTasksActionAlarmBinding?>(), View.OnC
             }
             if (enableFlash) {
                 flashEffect.ifEmpty { "XXOOXXOO".also { binding!!.etFlashEffect.setText(it) } }
-                flashEffect = flashEffect.toUpperCase(Locale.ROOT).replace("1", "X").replace("0", "O")
+                flashEffect = flashEffect.uppercase(Locale.ROOT).replace("1", "X").replace("0", "O")
                 description.append(", ").append(getString(R.string.alarm_flash_effect)).append(":").append(flashEffect)
                 description.append(", ").append(getString(R.string.alarm_repeat_times)).append(":").append(flashTimes)
             } else {

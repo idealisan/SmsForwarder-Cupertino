@@ -1,4 +1,4 @@
-apply plugin: 'com.xuexiang.xrouter'
+//XRouter Gradle 插件不兼容 AGP 8，使用运行时扫描路由
 apply plugin: 'kotlin-kapt'
 //apply plugin: 'android-aspectjx'
 apply plugin: 'com.xuexiang.xaop'

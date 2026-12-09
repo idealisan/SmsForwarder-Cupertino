@@ -175,7 +175,7 @@ class NotificationFragment : BaseFragment<FragmentTasksActionNotificationBinding
         binding!!.sbRegexReplace.setOnCheckedChangeListener(this)
     }
 
-    override fun onCheckedChanged(buttonView: CompoundButton?, isChecked: Boolean) {
+    override fun onCheckedChanged(buttonView: CompoundButton, isChecked: Boolean) {
         when (buttonView?.id) {
             R.id.sb_status -> {
                 binding!!.layoutSilentPeriod.visibility = if (isChecked) View.VISIBLE else View.GONE

@@ -159,7 +159,7 @@ class TelegramFragment : BaseFragment<FragmentSendersTelegramBinding?>(), View.O
         LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(this) { mCountDownHelper?.finish() }
     }
 
-    override fun onCheckedChanged(buttonView: CompoundButton?, isChecked: Boolean) {
+    override fun onCheckedChanged(buttonView: CompoundButton, isChecked: Boolean) {
         //注意：因为只有一个监听，暂不需要判断id
         binding!!.layoutProxyAuthenticator.visibility = if (isChecked) View.VISIBLE else View.GONE
     }
