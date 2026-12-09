@@ -847,6 +847,8 @@
     <string name="local_call">本地呼叫：</string>
     <string name="remote_sms">远程发短信：</string>
     <string name="clear">清除</string>
+    <string name="show_password">显示</string>
+    <string name="hide_password">隐藏</string>
     <string name="storage_permission_tips">未授权储存权限，该功能无法使用！</string>
     <string name="write_settings_permission_tips">未授权修改系统设置权限，该功能无法使用！</string>
     <string name="contact_info" formatted="false">姓名：%s\n号码：%s</string>

@@ -847,6 +847,8 @@
     <string name="local_call">本地呼叫：</string>
     <string name="remote_sms">遠程發簡訊：</string>
     <string name="clear">清除</string>
+    <string name="show_password">顯示</string>
+    <string name="hide_password">隱藏</string>
     <string name="storage_permission_tips">未授權儲存權限，該功能無法使用！</string>
     <string name="write_settings_permission_tips">未授權修改系統設置權限，該功能無法使用！</string>
     <string name="contact_info" formatted="false">姓名：%s\n號碼：%s</string>

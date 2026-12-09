@@ -9,6 +9,7 @@ import android.os.Looper
 import android.text.Html
 import android.text.InputType
 import android.text.method.PasswordTransformationMethod
+import android.text.method.TransformationMethod
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -76,6 +78,7 @@ import io.github.robinpcrd.cupertino.CupertinoButtonDefaults
 import io.github.robinpcrd.cupertino.CupertinoButtonSize
 import io.github.robinpcrd.cupertino.CupertinoCheckBox
 import io.github.robinpcrd.cupertino.CupertinoDropdownMenu
+import io.github.robinpcrd.cupertino.CupertinoIcon
 import io.github.robinpcrd.cupertino.CupertinoMenuScope
 import io.github.robinpcrd.cupertino.CupertinoRangeSlider
 import io.github.robinpcrd.cupertino.CupertinoSlider
@@ -83,6 +86,8 @@ import io.github.robinpcrd.cupertino.CupertinoSwitch
 import io.github.robinpcrd.cupertino.CupertinoText
 import io.github.robinpcrd.cupertino.CupertinoTextField
 import io.github.robinpcrd.cupertino.MenuPickerAction
+import io.github.robinpcrd.cupertino.icons.CupertinoIcons
+import io.github.robinpcrd.cupertino.icons.outlined.XmarkCircle
 import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 import kotlin.math.roundToInt
 
@@ -196,7 +201,7 @@ object CupertinoUi {
 
     private fun transformChildren(parent: ViewGroup, excludedViewIds: IntArray) {
         if (parent is ComposeView || parent is RecyclerView) return
-        if (shouldSkipContainer(parent)) return
+        if (shouldSkipView(parent)) return
 
         val children = ArrayList<View>(parent.childCount)
         for (index in 0 until parent.childCount) {
@@ -206,6 +211,9 @@ object CupertinoUi {
             if (child.parent !== parent) continue
             if (child is ComposeView) continue
             if (child.id != View.NO_ID && excludedViewIds.contains(child.id)) continue
+            // CodeView 等复杂控件本身也可能是 EditText/ViewGroup 子类，必须在
+            // 进入类型分发前整体跳过，不能只跳过其容器递归。
+            if (shouldSkipView(child)) continue
             if (child.getTag(R.id.cupertino_replaced) == true) {
                 syncReplacement(child)
                 continue
@@ -225,7 +233,7 @@ object CupertinoUi {
                 is SuperButton -> replaceButton(parent, child)
                 is TextView -> replaceTextView(parent, child)
                 is ViewGroup -> {
-                    if (!shouldSkipContainer(child)) {
+                    if (!shouldSkipView(child)) {
                         transformChildren(child, excludedViewIds)
                     }
                 }
@@ -233,7 +241,7 @@ object CupertinoUi {
         }
     }
 
-    private fun shouldSkipContainer(view: View): Boolean {
+    private fun shouldSkipView(view: View): Boolean {
         val name = view.javaClass.name
         return name == "com.xuexiang.xui.widget.searchview.MaterialSearchView" ||
                 name == "com.xuexiang.xui.widget.spinner.editspinner.EditSpinner" ||
@@ -287,12 +295,20 @@ object CupertinoUi {
     }
 
     private fun editTextPassword(original: EditText): Boolean {
-        val inputType = original.inputType
-        return inputType and InputType.TYPE_MASK_VARIATION ==
-                InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                inputType and InputType.TYPE_MASK_VARIATION ==
-                InputType.TYPE_NUMBER_VARIATION_PASSWORD ||
-                original.transformationMethod is PasswordTransformationMethod
+        val variation = original.inputType and InputType.TYPE_MASK_VARIATION
+        return variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD ||
+                original.transformationMethod is PasswordTransformationMethod ||
+                original is MaterialEditText && original.isShowPasswordButton
+    }
+
+    private fun editTextShowClearButton(original: EditText): Boolean {
+        return original is MaterialEditText && original.isShowClearButton
+    }
+
+    private fun editTextShowPasswordButton(original: EditText): Boolean {
+        return original is MaterialEditText && original.isShowPasswordButton
     }
 
     private fun replaceEditText(parent: ViewGroup, original: EditText) {
@@ -304,6 +320,10 @@ object CupertinoUi {
             maxLines = original.maxLines
             hint = editTextHint(original)
             password = editTextPassword(original)
+            passwordVisible = original.transformationMethod == null
+            passwordTransformation = original.transformationMethod
+            showClearButton = editTextShowClearButton(original)
+            showPasswordButton = editTextShowPasswordButton(original)
             error = original.error?.toString()
             captureSelection(original)
         }
@@ -734,7 +754,10 @@ object CupertinoUi {
                 placeholder = state.hint?.takeIf { it.isNotEmpty() }?.let {
                     { CupertinoText(it) }
                 },
-                visualTransformation = if (state.password) {
+                trailingIcon = {
+                    CupertinoTextFieldAction(original, state, hadFocus.value)
+                },
+                visualTransformation = if (state.password && !state.passwordVisible) {
                     PasswordVisualTransformation()
                 } else {
                     VisualTransformation.None
@@ -758,10 +781,80 @@ object CupertinoUi {
         }
     }
 
+    @Composable
+    private fun CupertinoTextFieldAction(
+        original: EditText,
+        state: CupertinoWidgetState,
+        hasFocus: Boolean,
+    ) {
+        // 与 MaterialEditText 一致：操作按钮仅在有焦点、已启用且文本非空时显示；
+        // 同时配置清除和密码按钮时，原控件优先执行清除。
+        if (!hasFocus || !state.enabled || state.text.isEmpty()) return
+        when {
+            state.showClearButton -> CupertinoIcon(
+                imageVector = CupertinoIcons.Outlined.XmarkCircle,
+                contentDescription = original.context.getString(R.string.clear),
+                modifier = Modifier
+                    .size(18.dp)
+                    .clickable { clearEditText(original, state) }
+            )
+
+            state.showPasswordButton -> CupertinoText(
+                text = original.context.getString(
+                    if (state.passwordVisible) R.string.hide_password
+                    else R.string.show_password
+                ),
+                modifier = Modifier.clickable {
+                    togglePasswordVisibility(original, state)
+                },
+                style = CupertinoTheme.typography.footnote
+            )
+        }
+    }
+
+    private fun clearEditText(original: EditText, state: CupertinoWidgetState) {
+        if (original is MaterialEditText) {
+            original.clear()
+        } else {
+            original.text?.clear()
+        }
+        state.text = original.text?.toString().orEmpty()
+        state.composition = null
+        state.captureSelection(original)
+        state.error = original.error?.toString()
+    }
+
+    private fun togglePasswordVisibility(
+        original: EditText,
+        state: CupertinoWidgetState,
+    ) {
+        val showPassword = !state.passwordVisible
+        val selectionStart = original.selectionStart
+        val selectionEnd = original.selectionEnd
+        original.transformationMethod = if (showPassword) {
+            null
+        } else {
+            state.passwordTransformation ?: PasswordTransformationMethod.getInstance()
+        }
+        if (selectionStart >= 0 && selectionEnd >= 0) {
+            original.setSelection(selectionStart, selectionEnd)
+        }
+        state.passwordVisible = showPassword
+        state.captureSelection(original)
+    }
+
     private fun notifyFocusChange(original: EditText, hasFocus: Boolean) {
+        val state = original.getTag(R.id.cupertino_widget_state) as? CupertinoWidgetState
+        if (!hasFocus && original is MaterialEditText && original.isValidateOnFocusLost) {
+            // MaterialEditText 的内部焦点监听负责失焦校验；原控件不再获得焦点，
+            // 因此在这里补齐与内部监听相同的校验顺序。
+            original.validate()
+            state?.error = original.error?.toString()
+        }
         val listener = original.getTag(R.id.cupertino_focus_listener)
                 as? View.OnFocusChangeListener ?: return
         listener.onFocusChange(original, hasFocus)
+        state?.error = original.error?.toString()
     }
 
     @Composable
@@ -1050,6 +1143,12 @@ object CupertinoUi {
                 state.singleLine = original.maxLines == 1
                 state.hint = editTextHint(original)
                 state.password = editTextPassword(original)
+                state.passwordVisible = original.transformationMethod == null
+                if (original.transformationMethod != null) {
+                    state.passwordTransformation = original.transformationMethod
+                }
+                state.showClearButton = editTextShowClearButton(original)
+                state.showPasswordButton = editTextShowPasswordButton(original)
                 state.error = original.error?.toString()
             }
 
@@ -1161,6 +1260,10 @@ object CupertinoUi {
         var maxLines by mutableStateOf(Int.MAX_VALUE)
         var hint by mutableStateOf<String?>(null)
         var password by mutableStateOf(false)
+        var passwordVisible by mutableStateOf(false)
+        var passwordTransformation: TransformationMethod? = null
+        var showClearButton by mutableStateOf(false)
+        var showPasswordButton by mutableStateOf(false)
         var error by mutableStateOf<String?>(null)
         var fillWidth by mutableStateOf(false)
         var textColor by mutableStateOf(Color.BLACK)

@@ -846,6 +846,8 @@
     <string name="local_call">Local Call:</string>
     <string name="remote_sms">Remote SMS：</string>
     <string name="clear">Clear</string>
+    <string name="show_password">Show</string>
+    <string name="hide_password">Hide</string>
     <string name="storage_permission_tips">Unauthorized storage permission, this function cannot be used!</string>
     <string name="write_settings_permission_tips">Unauthorized write settings permission, this function cannot be used!</string>
     <string name="contact_info" formatted="false">Name：%s\nPhone：%s</string>
