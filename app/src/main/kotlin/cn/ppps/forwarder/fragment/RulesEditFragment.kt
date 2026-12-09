@@ -27,6 +27,7 @@ import cn.ppps.forwarder.adapter.spinner.SenderSpinnerAdapter
 import cn.ppps.forwarder.adapter.spinner.SenderSpinnerItem
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Rule
 import cn.ppps.forwarder.database.entity.Sender
 import cn.ppps.forwarder.database.viewmodel.BaseViewModelFactory
@@ -813,6 +814,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             spCallType.selectedIndex = callTypeIndexTest
         }
 
+        CupertinoUi.install(dialogTest, false)
         MaterialDialog.Builder(requireContext()).iconRes(android.R.drawable.ic_dialog_email).title(R.string.rule_tester).customView(dialogTest, true).cancelable(false).autoDismiss(false).neutralText(R.string.action_back).neutralColor(getColors(R.color.darkGrey)).onNeutral { dialog: MaterialDialog?, _: DialogAction? ->
             dialog?.dismiss()
         }.positiveText(R.string.action_test).onPositive { _: MaterialDialog?, _: DialogAction? ->

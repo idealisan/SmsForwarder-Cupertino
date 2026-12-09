@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.adapter.FrpcPagingAdapter.MyViewHolder
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Frpc
 import cn.ppps.forwarder.databinding.AdapterFrpcsCardViewListItemBinding
 import com.xuexiang.xutil.resource.ResUtils.getColors
@@ -56,6 +57,7 @@ class FrpcPagingAdapter(private val itemClickListener: OnItemClickListener) : Pa
             holder.binding.ivDelete.setOnClickListener { view: View? ->
                 itemClickListener.onItemClicked(view, item)
             }
+            CupertinoUi.install(holder.binding.root, false)
         }
     }
 

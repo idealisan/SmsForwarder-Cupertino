@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import cn.ppps.forwarder.R
+import cn.ppps.forwarder.core.CupertinoUi
 
 class SimpleItem(
     private val icon: Drawable,
@@ -29,6 +30,7 @@ class SimpleItem(
 
         holder.title.setTextColor(if (isChecked()) selectedItemTextTint else normalItemTextTint)
         holder.icon.setColorFilter(if (isChecked()) selectedItemIconTint else normalItemIconTint)
+        CupertinoUi.install(holder.itemView, false)
     }
 
     fun withSelectedIconTint(selectedItemIconTint: Int): SimpleItem = apply {

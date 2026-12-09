@@ -3,6 +3,7 @@ package cn.ppps.forwarder.adapter
 import android.widget.ImageView
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.adapter.base.broccoli.BroccoliRecyclerAdapter
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.utils.AppInfo
 import cn.ppps.forwarder.utils.AppUtils
 import cn.ppps.forwarder.utils.PlaceholderHelper
@@ -37,6 +38,7 @@ class AppListAdapter(
         holder.text(R.id.tv_ver_name, "VER. " + model.versionName)
         //holder.text(R.id.tv_ver_code, model.versionCode.toString())
         holder.text(R.id.tv_uid, "UID. " + model.uid.toString())
+        CupertinoUi.install(holder.itemView, false)
     }
 
     /**

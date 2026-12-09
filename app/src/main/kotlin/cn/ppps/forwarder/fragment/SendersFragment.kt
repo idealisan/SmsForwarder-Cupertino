@@ -15,6 +15,7 @@ import cn.ppps.forwarder.activity.MainActivity
 import cn.ppps.forwarder.adapter.SenderPagingAdapter
 import cn.ppps.forwarder.adapter.WidgetItemAdapter
 import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Sender
 import cn.ppps.forwarder.database.viewmodel.BaseViewModelFactory
 import cn.ppps.forwarder.database.viewmodel.SenderViewModel
@@ -228,6 +229,7 @@ class SendersFragment : BaseFragment<FragmentSendersBinding?>(),
 
                 val bottomSheetCloseButton: XUIAlphaTextView = bottomSheet.findViewById(R.id.bottom_sheet_close_button)
                 bottomSheetCloseButton.setOnClickListener { dialog.dismiss() }
+                CupertinoUi.install(bottomSheet, false)
 
                 dialog.setContentView(bottomSheet)
                 dialog.setCancelable(true)

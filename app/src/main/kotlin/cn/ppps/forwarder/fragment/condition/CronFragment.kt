@@ -13,6 +13,7 @@ import android.widget.RadioGroup
 import com.google.gson.Gson
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.setOnCupertinoFocusChangeListener
 import cn.ppps.forwarder.databinding.FragmentTasksConditionCronBinding
 import cn.ppps.forwarder.entity.condition.CronSetting
 import cn.ppps.forwarder.utils.KEY_BACK_DATA_CONDITION
@@ -240,7 +241,7 @@ class CronFragment : BaseFragment<FragmentTasksConditionCronBinding?>(), View.On
     //初始化输入提示--秒
     @SuppressLint("SetTextI18n")
     private fun initSecondInputHelper() {
-        binding!!.etSecond.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etSecond.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (hasFocus) {
                 switchInputHelper(binding!!.layoutSecondType)
             } else {
@@ -407,7 +408,7 @@ class CronFragment : BaseFragment<FragmentTasksConditionCronBinding?>(), View.On
     //初始化输入提示--分
     @SuppressLint("SetTextI18n")
     private fun initMinuteInputHelper() {
-        binding!!.etMinute.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etMinute.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (hasFocus) {
                 switchInputHelper(binding!!.layoutMinuteType)
             } else {
@@ -574,7 +575,7 @@ class CronFragment : BaseFragment<FragmentTasksConditionCronBinding?>(), View.On
     //初始化输入提示--时
     @SuppressLint("SetTextI18n")
     private fun initHourInputHelper() {
-        binding!!.etHour.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etHour.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (hasFocus) {
                 switchInputHelper(binding!!.layoutHourType)
             } else {
@@ -741,7 +742,7 @@ class CronFragment : BaseFragment<FragmentTasksConditionCronBinding?>(), View.On
     //初始化输入提示--日
     @SuppressLint("SetTextI18n")
     private fun initDayInputHelper() {
-        binding!!.etDay.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etDay.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (hasFocus) {
                 switchInputHelper(binding!!.layoutDayType)
             } else {
@@ -954,7 +955,7 @@ class CronFragment : BaseFragment<FragmentTasksConditionCronBinding?>(), View.On
     //初始化输入提示--月
     @SuppressLint("SetTextI18n")
     private fun initMonthInputHelper() {
-        binding!!.etMonth.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etMonth.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (hasFocus) {
                 switchInputHelper(binding!!.layoutMonthType)
             } else {
@@ -1120,7 +1121,7 @@ class CronFragment : BaseFragment<FragmentTasksConditionCronBinding?>(), View.On
 
     //初始化输入提示--周
     private fun initWeekInputHelper() {
-        binding!!.etWeek.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etWeek.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (hasFocus) {
                 switchInputHelper(binding!!.layoutWeekType)
             } else {
@@ -1333,7 +1334,7 @@ class CronFragment : BaseFragment<FragmentTasksConditionCronBinding?>(), View.On
     //初始化输入提示--年
     @SuppressLint("SetTextI18n")
     private fun initYearInputHelper() {
-        binding!!.etYear.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etYear.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (hasFocus) {
                 switchInputHelper(binding!!.layoutYearType)
             } else {

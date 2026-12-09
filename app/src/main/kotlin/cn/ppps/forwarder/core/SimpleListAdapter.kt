@@ -17,6 +17,7 @@ class SimpleListAdapter(context: Context?, data: List<Map<String?, String?>?>?) 
     BaseListAdapter<Map<String?, String?>, SimpleListAdapter.ViewHolder>(context, data) {
     override fun newViewHolder(convertView: View): ViewHolder {
         val holder = ViewHolder()
+        holder.root = convertView
         holder.mTvTitle = convertView.findViewById(R.id.tv_title)
         holder.mTvSubTitle = convertView.findViewById(R.id.tv_sub_title)
         return holder
@@ -36,9 +37,15 @@ class SimpleListAdapter(context: Context?, data: List<Map<String?, String?>?>?) 
         } else {
             holder.mTvSubTitle!!.visibility = View.GONE
         }
+        holder.root?.let { CupertinoUi.install(it, false) }
     }
 
     class ViewHolder {
+        /**
+         * 列表项根布局
+         */
+        var root: View? = null
+
         /**
          * 标题
          */

@@ -14,6 +14,7 @@ import com.google.gson.Gson
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Sender
 import cn.ppps.forwarder.database.viewmodel.BaseViewModelFactory
 import cn.ppps.forwarder.database.viewmodel.SenderViewModel
@@ -308,6 +309,7 @@ class WebhookFragment : BaseFragment<FragmentSendersWebhookBinding?>(), View.OnC
             linearLayoutWebNotifyHeaders.removeView(headerItemMap[itemId])
             headerItemMap.remove(itemId)
         }
+        CupertinoUi.install(linearLayoutItemAddHeader, false)
         linearLayoutWebNotifyHeaders.addView(linearLayoutItemAddHeader)
         headerItemMap[headerItemId] = linearLayoutItemAddHeader
         headerItemId++

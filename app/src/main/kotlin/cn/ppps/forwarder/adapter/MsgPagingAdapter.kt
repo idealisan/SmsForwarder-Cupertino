@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.adapter.MsgPagingAdapter.MyViewHolder
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.LogsDetail
 import cn.ppps.forwarder.database.entity.MsgAndLogs
 import cn.ppps.forwarder.databinding.AdapterLogsCardViewListItemBinding
@@ -48,12 +49,14 @@ class MsgPagingAdapter(private val itemClickListener: OnItemClickListener) : Pag
                 layoutSenderItem.setOnClickListener { view: View? ->
                     itemClickListener.onLogsClicked(view, logs)
                 }
+                CupertinoUi.install(layoutSenderItem, false)
                 holder.binding.layoutLogs.addView(layoutSenderItem)
             }
 
             holder.binding.cardView.setOnClickListener { view: View? ->
                 itemClickListener.onItemClicked(view, item)
             }
+            CupertinoUi.install(holder.binding.root, false)
         }
     }
 

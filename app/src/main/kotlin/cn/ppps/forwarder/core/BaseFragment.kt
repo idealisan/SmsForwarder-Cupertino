@@ -73,6 +73,7 @@ abstract class BaseFragment<Binding : ViewBinding?> : XPageFragment() {
         initTitle()
         initViews()
         initListeners()
+        CupertinoUi.install(rootView, excludedViewIds = cupertinoExcludedViewIds())
     }
 
     protected open fun initTitle(): TitleBar? {
@@ -83,6 +84,12 @@ abstract class BaseFragment<Binding : ViewBinding?> : XPageFragment() {
     }
 
     override fun initListeners() {}
+
+    /**
+     * 需要保留原生实现的控件 ID。富文本、日志、代码编辑器等不适合由通用
+     * Compose 控件承载的内容可通过此方法排除。
+     */
+    protected open fun cupertinoExcludedViewIds(): IntArray = intArrayOf()
 
     /**
      * 获取进度条加载者
@@ -119,6 +126,7 @@ abstract class BaseFragment<Binding : ViewBinding?> : XPageFragment() {
         if (root.getChildAt(0) is TitleBar) {
             root.removeViewAt(0)
             initTitle()
+            CupertinoUi.install(root, excludedViewIds = cupertinoExcludedViewIds())
         }
     }
 
@@ -132,6 +140,7 @@ abstract class BaseFragment<Binding : ViewBinding?> : XPageFragment() {
 
     override fun onResume() {
         super.onResume()
+        rootView?.let { CupertinoUi.install(it, excludedViewIds = cupertinoExcludedViewIds()) }
         MobclickAgent.onPageStart(pageName)
     }
 

@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.adapter.RulePagingAdapter.MyViewHolder
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Rule
 import cn.ppps.forwarder.databinding.AdapterRulesCardViewListItemBinding
 
@@ -45,6 +46,7 @@ class RulePagingAdapter(private val itemClickListener: OnItemClickListener) : Pa
                 ivSenderImage.setImageResource(sender.imageId)
                 ivSenderStatus.setImageResource(sender.statusImageId)
                 tvSenderName.text = sender.name
+                CupertinoUi.install(layoutSenderItem, false)
                 holder.binding.layoutSenders.addView(layoutSenderItem)
             }
 
@@ -57,6 +59,7 @@ class RulePagingAdapter(private val itemClickListener: OnItemClickListener) : Pa
             holder.binding.ivDelete.setOnClickListener { view: View? ->
                 itemClickListener.onItemClicked(view, item)
             }
+            CupertinoUi.install(holder.binding.root, false)
         }
     }
 

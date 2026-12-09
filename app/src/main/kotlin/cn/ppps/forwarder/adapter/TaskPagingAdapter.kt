@@ -13,6 +13,7 @@ import com.google.gson.Gson
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.adapter.TaskPagingAdapter.MyViewHolder
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Task
 import cn.ppps.forwarder.databinding.AdapterTasksCardViewListItemBinding
 import cn.ppps.forwarder.entity.TaskSetting
@@ -109,6 +110,7 @@ class TaskPagingAdapter(private val itemClickListener: OnItemClickListener) : Pa
             holder.binding.ivCopy.setOnClickListener { view: View? ->
                 itemClickListener.onItemClicked(view, item)
             }
+            CupertinoUi.install(holder.binding.root, false)
         }
     }
 

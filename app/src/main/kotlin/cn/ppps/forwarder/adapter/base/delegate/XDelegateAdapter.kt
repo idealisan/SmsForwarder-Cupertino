@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.LayoutRes
 import androidx.recyclerview.widget.RecyclerView
+import cn.ppps.forwarder.core.CupertinoUi
 import com.alibaba.android.vlayout.DelegateAdapter
 
 /**
@@ -74,8 +75,13 @@ abstract class XDelegateAdapter<T, V : RecyclerView.ViewHolder> : DelegateAdapte
         return getViewHolder(parent, viewType)
     }
 
+    protected open fun shouldInstallCupertino(holder: V, position: Int): Boolean = true
+
     override fun onBindViewHolder(holder: V, position: Int) {
         bindData(holder, position, mData[position])
+        if (shouldInstallCupertino(holder, position)) {
+            CupertinoUi.install(holder.itemView, false)
+        }
     }
 
     /**

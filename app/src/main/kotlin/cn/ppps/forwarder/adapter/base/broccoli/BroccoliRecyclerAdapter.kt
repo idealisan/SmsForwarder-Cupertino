@@ -1,6 +1,7 @@
 package cn.ppps.forwarder.adapter.base.broccoli
 
 import android.view.View
+import cn.ppps.forwarder.core.CupertinoUi
 import com.xuexiang.xui.adapter.recyclerview.BaseRecyclerAdapter
 import com.xuexiang.xui.adapter.recyclerview.RecyclerViewHolder
 import com.xuexiang.xui.adapter.recyclerview.XRecyclerAdapter
@@ -28,6 +29,7 @@ abstract class BroccoliRecyclerAdapter<T>(collection: Collection<T>?) :
         if (mHasLoad) {
             broccoli.removeAllPlaceholders()
             onBindData(holder, item, position)
+            CupertinoUi.install(holder.itemView, false)
         } else {
             onBindBroccoli(holder, broccoli)
             broccoli.show()

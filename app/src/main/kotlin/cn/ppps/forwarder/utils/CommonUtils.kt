@@ -30,6 +30,7 @@ import cn.ppps.forwarder.App.Companion.LOCATION_TAG_MAP
 import cn.ppps.forwarder.App.Companion.NETWORK_TAG_MAP
 import cn.ppps.forwarder.App.Companion.SMS_TAG_MAP
 import cn.ppps.forwarder.R
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.core.webview.AgentWebActivity
 import cn.ppps.forwarder.core.webview.AgentWebFragment
 import cn.ppps.forwarder.entity.ImageInfo
@@ -178,17 +179,30 @@ class CommonUtils private constructor() {
         fun insertOrReplaceText2Cursor(editText: EditText, str: String) {
             if (TextUtils.isEmpty(str)) return
 
-            editText.requestFocus()
+            if (CupertinoUi.insertTextAtCursor(editText, str)) return
+
+            if (!CupertinoUi.requestFocus(editText)) {
+                editText.requestFocus()
+            }
 
             val editable = editText.text ?: return
             val textLength = editable.length
-            var cursor = editText.selectionStart
-            if (cursor < 0 || cursor > textLength) {
-                cursor = textLength
+            var selectionStart = editText.selectionStart
+            var selectionEnd = editText.selectionEnd
+            if (selectionStart < 0 || selectionStart > textLength) {
+                selectionStart = textLength
+            }
+            if (selectionEnd < 0 || selectionEnd > textLength) {
+                selectionEnd = textLength
+            }
+            if (selectionStart > selectionEnd) {
+                val temp = selectionStart
+                selectionStart = selectionEnd
+                selectionEnd = temp
             }
 
-            editable.insert(cursor, str)
-            val newCursor = (cursor + str.length).coerceAtMost(editable.length)
+            editable.replace(selectionStart, selectionEnd, str)
+            val newCursor = (selectionStart + str.length).coerceAtMost(editable.length)
             editText.setSelection(newCursor)
         }
 
@@ -417,6 +431,7 @@ class CommonUtils private constructor() {
                 gridLayout.addView(button)
             }
 
+            CupertinoUi.install(gridLayout, false)
         }
 
     }

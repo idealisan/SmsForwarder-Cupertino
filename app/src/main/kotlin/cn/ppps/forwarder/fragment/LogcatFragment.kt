@@ -56,6 +56,11 @@ class LogcatFragment : BaseFragment<FragmentLogcatBinding?>() {
     override fun initViews() {
     }
 
+    override fun cupertinoExcludedViewIds(): IntArray {
+        // 日志需要持续追加并自动滚动，保留原生 TextView 和 ScrollView 行为。
+        return intArrayOf(R.id.tv_logcat)
+    }
+
     override fun initListeners() {
         readLog(false)
     }

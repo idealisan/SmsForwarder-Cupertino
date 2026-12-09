@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import androidx.fragment.app.viewModels
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Frpc
 import cn.ppps.forwarder.database.viewmodel.BaseViewModelFactory
 import cn.ppps.forwarder.database.viewmodel.FrpcViewModel
@@ -86,6 +87,7 @@ class FrpcEditFragment : BaseFragment<FragmentFrpcEditBinding?>() {
 
                 tvName.setText(frpc!!.name)
                 sbAutorun.setCheckedImmediately(frpc!!.autorun == 1)
+                CupertinoUi.install(dialogFrpc, false)
 
                 frpc!!.config = codeview.text.toString()
 

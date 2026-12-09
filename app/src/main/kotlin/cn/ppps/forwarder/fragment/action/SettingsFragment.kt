@@ -23,6 +23,7 @@ import cn.ppps.forwarder.R
 import cn.ppps.forwarder.adapter.spinner.AppListAdapterItem
 import cn.ppps.forwarder.adapter.spinner.AppListSpinnerAdapter
 import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.setOnCupertinoFocusChangeListener
 import cn.ppps.forwarder.databinding.FragmentTasksActionSettingsBinding
 import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.entity.TaskSetting
@@ -279,7 +280,7 @@ class SettingsFragment : BaseFragment<FragmentTasksActionSettingsBinding?>(), Vi
             }
         }
         //设置位置更新最小时间间隔（单位：毫秒）； 默认间隔：10000毫秒，最小间隔：1000毫秒
-        binding!!.etMinInterval.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etMinInterval.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (!hasFocus) {
                 val inputText = binding!!.etMinInterval.text.toString()
                 if (inputText.isEmpty() || inputText == "0") {
@@ -289,7 +290,7 @@ class SettingsFragment : BaseFragment<FragmentTasksActionSettingsBinding?>(), Vi
             }
         }
         //设置位置更新最小距离（单位：米）；默认距离：0米
-        binding!!.etMinDistance.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etMinDistance.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (!hasFocus) {
                 val inputText = binding!!.etMinDistance.text.toString()
                 if (inputText.isEmpty()) {

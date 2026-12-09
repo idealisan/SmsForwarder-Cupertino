@@ -68,6 +68,11 @@ abstract class BroccoliSimpleDelegateAdapter<T> : SimpleDelegateAdapter<T> {
      */
     protected abstract fun onBindBroccoli(holder: RecyclerViewHolder, broccoli: Broccoli)
 
+    override fun shouldInstallCupertino(holder: RecyclerViewHolder, position: Int): Boolean {
+        // 占位阶段保留原控件承载 Broccoli 骨架屏，数据加载完成后再接入。
+        return mHasLoad
+    }
+
     override fun refresh(collection: Collection<T>?): XDelegateAdapter<*, *> {
         mHasLoad = true
         return super.refresh(collection)

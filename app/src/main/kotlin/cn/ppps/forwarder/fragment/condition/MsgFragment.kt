@@ -18,6 +18,7 @@ import cn.ppps.forwarder.R
 import cn.ppps.forwarder.adapter.spinner.AppListAdapterItem
 import cn.ppps.forwarder.adapter.spinner.AppListSpinnerAdapter
 import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Rule
 import cn.ppps.forwarder.databinding.FragmentTasksConditionMsgBinding
 import cn.ppps.forwarder.entity.MsgInfo
@@ -429,6 +430,7 @@ class MsgFragment : BaseFragment<FragmentTasksConditionMsgBinding?>(), View.OnCl
             spCallType.selectedIndex = callTypeIndexTest
         }
 
+        CupertinoUi.install(dialogTest, false)
         MaterialDialog.Builder(requireContext()).iconRes(android.R.drawable.ic_dialog_email).title(R.string.rule_tester).customView(dialogTest, true).cancelable(false).autoDismiss(false).neutralText(R.string.action_back).neutralColor(getColors(R.color.darkGrey)).onNeutral { dialog: MaterialDialog?, _: DialogAction? ->
             dialog?.dismiss()
         }.positiveText(R.string.action_test).onPositive { _: MaterialDialog?, _: DialogAction? ->

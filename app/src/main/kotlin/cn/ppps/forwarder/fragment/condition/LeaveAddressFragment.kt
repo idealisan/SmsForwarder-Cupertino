@@ -9,6 +9,7 @@ import com.google.gson.Gson
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.setOnCupertinoFocusChangeListener
 import cn.ppps.forwarder.databinding.FragmentTasksConditionLeaveAddressBinding
 import cn.ppps.forwarder.entity.condition.LocationSetting
 import cn.ppps.forwarder.service.LocationService
@@ -97,7 +98,7 @@ class LeaveAddressFragment : BaseFragment<FragmentTasksConditionLeaveAddressBind
         binding!!.btnDel.setOnClickListener(this)
         binding!!.btnSave.setOnClickListener(this)
         binding!!.btnCurrentCoordinates.setOnClickListener(this)
-        binding!!.etLongitude.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etLongitude.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (!hasFocus) {
                 try {
                     val inputText = binding!!.etLongitude.text.toString()
@@ -113,7 +114,7 @@ class LeaveAddressFragment : BaseFragment<FragmentTasksConditionLeaveAddressBind
                 }
             }
         }
-        binding!!.etLatitude.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etLatitude.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (!hasFocus) {
                 try {
                     val inputText = binding!!.etLatitude.text.toString()
@@ -129,7 +130,7 @@ class LeaveAddressFragment : BaseFragment<FragmentTasksConditionLeaveAddressBind
                 }
             }
         }
-        binding!!.etDistance.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etDistance.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (!hasFocus) {
                 try {
                     val inputText = binding!!.etDistance.text.toString()
@@ -145,7 +146,7 @@ class LeaveAddressFragment : BaseFragment<FragmentTasksConditionLeaveAddressBind
                 }
             }
         }
-        binding!!.etAddress.setOnFocusChangeListener { _, hasFocus ->
+        binding!!.etAddress.setOnCupertinoFocusChangeListener { _, hasFocus ->
             if (!hasFocus) {
                 try {
                     checkSetting(true)

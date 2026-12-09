@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="cupertino_installed" type="id" />
+    <item name="cupertino_replaced" type="id" />
+    <item name="cupertino_original_view" type="id" />
+    <item name="cupertino_replacement_view" type="id" />
+    <item name="cupertino_container" type="id" />
+    <item name="cupertino_widget_state" type="id" />
+    <item name="cupertino_focus_listener" type="id" />
+</resources>

@@ -26,6 +26,7 @@ abstract class BaseSimpleListFragment : XPageSimpleListFragment() {
         initTitle()
         initViews()
         initListeners()
+        CupertinoUi.install(rootView)
     }
 
     protected fun initTitle(): TitleBar {
@@ -42,11 +43,13 @@ abstract class BaseSimpleListFragment : XPageSimpleListFragment() {
         if (root.getChildAt(0) is TitleBar) {
             root.removeViewAt(0)
             initTitle()
+            CupertinoUi.install(root)
         }
     }
 
     override fun onResume() {
         super.onResume()
+        rootView?.let { CupertinoUi.install(it) }
         MobclickAgent.onPageStart(pageName)
     }
 

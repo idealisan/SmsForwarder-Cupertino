@@ -18,6 +18,8 @@ import cn.ppps.forwarder.R
 import cn.ppps.forwarder.activity.MainActivity
 import cn.ppps.forwarder.adapter.MsgPagingAdapter
 import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.CupertinoUi
+import cn.ppps.forwarder.core.setOnCupertinoFocusChangeListener
 import cn.ppps.forwarder.database.entity.LogsDetail
 import cn.ppps.forwarder.database.entity.MsgAndLogs
 import cn.ppps.forwarder.database.entity.Rule
@@ -258,7 +260,7 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
             val scbForwardStatus0 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_forward_status_0)
             val scbForwardStatus1 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_forward_status_1)
             val scbForwardStatus2 = logsFilterDialog.findViewById<SmoothCheckBox>(R.id.scb_forward_status_2)
-            etStartTime.setOnFocusChangeListener { _, hasFocus ->
+            etStartTime.setOnCupertinoFocusChangeListener { _, hasFocus ->
                 if (hasFocus) {
                     showTimePicker(etStartTime.text.toString().trim(), getString(R.string.start_time), etStartTime)
                 } else {
@@ -266,7 +268,7 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
                 }
             }
             val etEndTime = logsFilterDialog.findViewById<EditText>(R.id.et_end_time)
-            etEndTime.setOnFocusChangeListener { _, hasFocus ->
+            etEndTime.setOnCupertinoFocusChangeListener { _, hasFocus ->
                 if (hasFocus) {
                     showTimePicker(etEndTime.text.toString().trim(), getString(R.string.end_time), etEndTime)
                 } else {
@@ -317,6 +319,7 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
                     reloadData()
                     dialog?.dismiss()
                 }.build()
+            CupertinoUi.install(logsFilterDialog, false)
         }
     }
 

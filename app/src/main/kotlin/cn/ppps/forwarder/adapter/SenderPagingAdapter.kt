@@ -8,6 +8,7 @@ import androidx.paging.PagingDataAdapter
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import cn.ppps.forwarder.adapter.SenderPagingAdapter.MyViewHolder
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Sender
 import cn.ppps.forwarder.databinding.AdapterSendersCardViewListItemBinding
 
@@ -35,6 +36,7 @@ class SenderPagingAdapter(private val itemClickListener: OnItemClickListener) : 
             holder.binding.ivDelete.setOnClickListener { view: View? ->
                 itemClickListener.onItemClicked(view, item)
             }
+            CupertinoUi.install(holder.binding.root, false)
         }
     }
 

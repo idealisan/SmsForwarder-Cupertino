@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.adapter.base.ItemMoveCallback
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Sender
 import java.util.Collections
 
@@ -31,6 +32,7 @@ class SenderRecyclerAdapter(
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val item = itemList[position]
         holder.bind(item)
+        CupertinoUi.install(holder.itemView, false)
     }
 
     override fun getItemCount(): Int = itemList.size

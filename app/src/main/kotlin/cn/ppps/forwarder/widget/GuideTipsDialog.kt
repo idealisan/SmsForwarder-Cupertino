@@ -10,6 +10,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.reflect.TypeToken
 import cn.ppps.forwarder.R
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.core.http.entity.TipInfo
 import cn.ppps.forwarder.utils.AppUtils
 import cn.ppps.forwarder.utils.SharedPreference
@@ -59,6 +60,15 @@ class GuideTipsDialog(context: Context?, tips: List<TipInfo>) :
         mTvNext!!.isEnabled = true
         setCancelable(false)
         setCanceledOnTouchOutside(true)
+        // 提示正文使用 RichText 承载链接和富文本，保留原控件；其余通用控件接入 Cupertino。
+        // BaseDialog 的 findViewById 仅检索内容布局，需从已知控件取得根视图。
+        mTvContent?.rootView?.let { contentView ->
+            CupertinoUi.install(
+                contentView,
+                false,
+                intArrayOf(R.id.tv_content)
+            )
+        }
     }
 
     /**

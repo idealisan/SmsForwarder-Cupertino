@@ -10,6 +10,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import cn.ppps.forwarder.R
+import cn.ppps.forwarder.core.CupertinoUi
 
 class BluetoothRecyclerAdapter(
     private val itemList: List<BluetoothDevice>,
@@ -26,6 +27,7 @@ class BluetoothRecyclerAdapter(
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val item = itemList[position]
         holder.bind(item)
+        CupertinoUi.install(holder.itemView, false)
     }
 
     override fun getItemCount(): Int = itemList.size

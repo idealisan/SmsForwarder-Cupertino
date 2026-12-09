@@ -1,6 +1,7 @@
 package cn.ppps.forwarder.adapter
 
 import cn.ppps.forwarder.R
+import cn.ppps.forwarder.core.CupertinoUi
 import com.xuexiang.xpage.model.PageInfo
 import com.xuexiang.xui.adapter.recyclerview.BaseRecyclerAdapter
 import com.xuexiang.xui.adapter.recyclerview.RecyclerViewHolder
@@ -16,5 +17,6 @@ class WidgetItemAdapter(list: List<PageInfo>) : BaseRecyclerAdapter<PageInfo>(li
         if (item.extra != 0) {
             holder.image(R.id.item_icon, item.extra)
         }
+        CupertinoUi.install(holder.itemView, false)
     }
 }

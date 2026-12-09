@@ -18,6 +18,7 @@ import cn.ppps.forwarder.adapter.WidgetItemAdapter
 import cn.ppps.forwarder.adapter.base.ItemMoveCallback
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
+import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Task
 import cn.ppps.forwarder.databinding.FragmentTasksEditBinding
 import cn.ppps.forwarder.entity.TaskSetting
@@ -353,6 +354,7 @@ class TasksEditFragment : BaseFragment<FragmentTasksEditBinding?>(), View.OnClic
 
                     val bottomSheetCloseButton: XUIAlphaTextView = bottomSheet.findViewById(R.id.bottom_sheet_close_button)
                     bottomSheetCloseButton.setOnClickListener { dialog.dismiss() }
+                    CupertinoUi.install(bottomSheet, false)
 
                     dialog.setContentView(bottomSheet)
                     dialog.setCancelable(true)
@@ -372,6 +374,7 @@ class TasksEditFragment : BaseFragment<FragmentTasksEditBinding?>(), View.OnClic
 
                     val bottomSheetCloseButton: XUIAlphaTextView = bottomSheet.findViewById(R.id.bottom_sheet_close_button)
                     bottomSheetCloseButton.setOnClickListener { dialog.dismiss() }
+                    CupertinoUi.install(bottomSheet, false)
 
                     dialog.setContentView(bottomSheet)
                     dialog.setCancelable(true)
