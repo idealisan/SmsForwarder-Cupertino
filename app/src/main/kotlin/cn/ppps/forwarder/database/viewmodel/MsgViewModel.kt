@@ -13,15 +13,19 @@ import cn.ppps.forwarder.database.ext.ioThread
 import cn.ppps.forwarder.utils.Log
 import com.xuexiang.xutil.data.DateUtils
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 
 class MsgViewModel(private val dao: MsgDao) : ViewModel() {
-    private var type: String = "sms"
-    private var filter: MutableMap<String, Any> = mutableMapOf()
+    private val _type = MutableStateFlow("sms")
+    val type: String get() = _type.value
 
     fun setType(type: String): MsgViewModel {
-        this.type = type
+        _type.value = type
         return this
     }
+
+    private var filter: MutableMap<String, Any> = mutableMapOf()
 
     fun setFilter(filter: MutableMap<String, Any>): MsgViewModel {
         this.filter = filter
@@ -36,10 +40,10 @@ class MsgViewModel(private val dao: MsgDao) : ViewModel() {
         )
     ) {
         if (filter.isEmpty()) {
-            dao.pagingSource(type)
+            dao.pagingSource(_type.value)
         } else {
             val sb = StringBuilder().apply {
-                append("SELECT * FROM Msg WHERE type = '$type'")
+                append("SELECT * FROM Msg WHERE type = '${_type.value}'")
                 append(getOtherCondition())
                 append(" ORDER BY id DESC")
             }
@@ -50,6 +54,8 @@ class MsgViewModel(private val dao: MsgDao) : ViewModel() {
         }
 
     }.flow.cachedIn(viewModelScope)
+
+    val logs: Flow<List<MsgAndLogs>> = _type.flatMapLatest { t -> dao.flowByType(t) }
 
     fun delete(id: Long) = ioThread {
         dao.delete(id)

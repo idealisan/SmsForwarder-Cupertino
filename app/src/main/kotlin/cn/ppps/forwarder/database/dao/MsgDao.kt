@@ -10,6 +10,7 @@ import androidx.room.RawQuery
 import androidx.room.Transaction
 import androidx.room.Update
 import androidx.sqlite.db.SupportSQLiteQuery
+import kotlinx.coroutines.flow.Flow
 import cn.ppps.forwarder.database.entity.Msg
 import cn.ppps.forwarder.database.entity.MsgAndLogs
 import io.reactivex.Completable
@@ -52,5 +53,8 @@ interface MsgDao {
     @Transaction
     @RawQuery(observedEntities = [MsgAndLogs::class])
     fun pagingSource(query: SupportSQLiteQuery): PagingSource<Int, MsgAndLogs>
+
+    @Query("SELECT * FROM Msg WHERE type = :type ORDER BY id DESC")
+    fun flowByType(type: String): Flow<List<MsgAndLogs>>
 
 }
