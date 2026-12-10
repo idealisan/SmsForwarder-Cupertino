@@ -179,44 +179,20 @@ data class Rule(
             else -> R.drawable.ic_start
         }
 
-    fun getSenderLogicCheckId(): Int {
-        return when (senderLogic) {
-            SENDER_LOGIC_UNTIL_FAIL -> R.id.rb_sender_logic_until_fail
-            SENDER_LOGIC_UNTIL_SUCCESS -> R.id.rb_sender_logic_until_success
-            else -> R.id.rb_sender_logic_all
-        }
+    fun getSenderLogicString(): String {
+        return senderLogic
     }
 
-    fun getSimSlotCheckId(): Int {
-        return when (simSlot) {
-            CHECK_SIM_SLOT_1 -> R.id.rb_sim_slot_1
-            CHECK_SIM_SLOT_2 -> R.id.rb_sim_slot_2
-            else -> R.id.rb_sim_slot_all
-        }
+    fun getSimSlotString(): String {
+        return simSlot
     }
 
-    fun getFiledCheckId(): Int {
-        return when (filed) {
-            FILED_MSG_CONTENT -> R.id.rb_content
-            FILED_PHONE_NUM -> R.id.rb_phone
-            FILED_CALL_TYPE -> R.id.rb_call_type
-            FILED_PACKAGE_NAME -> R.id.rb_package_name
-            FILED_UID -> R.id.rb_uid
-            FILED_INFORM_CONTENT -> R.id.rb_inform_content
-            FILED_MULTI_MATCH -> R.id.rb_multi_match
-            else -> R.id.rb_transpond_all
-        }
+    fun getFiledString(): String {
+        return filed
     }
 
-    fun getCheckCheckId(): Int {
-        return when (check) {
-            CHECK_CONTAIN -> R.id.rb_contain
-            CHECK_NOT_CONTAIN -> R.id.rb_not_contain
-            CHECK_START_WITH -> R.id.rb_start_with
-            CHECK_END_WITH -> R.id.rb_end_with
-            CHECK_REGEX -> R.id.rb_regex
-            else -> R.id.rb_is
-        }
+    fun getCheckString(): String {
+        return check
     }
 
     //字段分支
