@@ -12,6 +12,7 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import cn.ppps.forwarder.database.entity.Task
 import io.reactivex.Single
 import java.util.Date
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TaskDao {
@@ -58,5 +59,11 @@ interface TaskDao {
 
     @Query("SELECT * FROM Task WHERE status = 1 AND type = :taskType")
     fun getByType(taskType: Int): List<Task>
+
+    @Query("SELECT * FROM Task where type >= 1000 ORDER BY id DESC")
+    fun flowMine(): Flow<List<Task>>
+
+    @Query("SELECT * FROM Task where type < 1000 ORDER BY id DESC")
+    fun flowFixed(): Flow<List<Task>>
 
 }
