@@ -2,21 +2,27 @@ package cn.ppps.forwarder.fragment.condition
 
 import android.content.Intent
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.EditText
-import android.widget.RadioGroup
-import android.widget.TextView
-import androidx.lifecycle.Observer
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import com.google.gson.Gson
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.App.Companion.CALL_TYPE_MAP
 import cn.ppps.forwarder.R
-import cn.ppps.forwarder.adapter.spinner.AppListAdapterItem
-import cn.ppps.forwarder.adapter.spinner.AppListSpinnerAdapter
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.CupertinoUi
 import cn.ppps.forwarder.database.entity.Rule
@@ -46,46 +52,31 @@ import cn.ppps.forwarder.utils.KEY_BACK_DESCRIPTION_CONDITION
 import cn.ppps.forwarder.utils.KEY_EVENT_DATA_CONDITION
 import cn.ppps.forwarder.utils.KEY_EVENT_PARAMS_CONDITION
 import cn.ppps.forwarder.utils.Log
-import cn.ppps.forwarder.utils.PhoneUtils
-import cn.ppps.forwarder.utils.STATUS_ON
 import cn.ppps.forwarder.utils.SettingUtils
+import cn.ppps.forwarder.utils.STATUS_ON
 import cn.ppps.forwarder.utils.TASK_CONDITION_APP
 import cn.ppps.forwarder.utils.TASK_CONDITION_CALL
 import cn.ppps.forwarder.utils.TASK_CONDITION_SMS
 import cn.ppps.forwarder.utils.XToastUtils
-import cn.ppps.forwarder.workers.LoadAppListWorker
+import com.google.gson.Gson
 import com.jeremyliao.liveeventbus.LiveEventBus
-import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
-import com.xuexiang.xrouter.utils.TextUtils
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import com.xuexiang.xui.widget.spinner.materialspinner.MaterialSpinner
-import com.xuexiang.xutil.XUtil
-import com.xuexiang.xutil.resource.ResUtils.getColors
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 import java.util.Date
 
 @Page(name = "Msg")
 @Suppress("PrivatePropertyName")
-class MsgFragment : BaseFragment<FragmentTasksConditionMsgBinding?>(), View.OnClickListener {
+class MsgFragment : BaseFragment<FragmentTasksConditionMsgBinding?>() {
 
     private val TAG: String = MsgFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
-
-    private var callType = 1
-    private var callTypeIndex = 0
-    private var resultCode: Int = TASK_CONDITION_SMS
-
-    //已安装App信息列表
-    private val appListSpinnerList = ArrayList<AppListAdapterItem>()
-    private lateinit var appListSpinnerAdapter: AppListSpinnerAdapter<*>
-    private val appListObserver = Observer { it: String ->
-        Log.d(TAG, "EVENT_LOAD_APP_LIST: $it")
-        initAppSpinner()
-    }
 
     @JvmField
     @AutoWired(name = KEY_EVENT_PARAMS_CONDITION)
@@ -94,6 +85,9 @@ class MsgFragment : BaseFragment<FragmentTasksConditionMsgBinding?>(), View.OnCl
     @JvmField
     @AutoWired(name = KEY_EVENT_DATA_CONDITION)
     var eventData: String? = null
+
+    // UI 状态
+    private val uiState = MsgUiState()
 
     override fun initArgs() {
         XRouter.getInstance().inject(this)
@@ -107,380 +101,503 @@ class MsgFragment : BaseFragment<FragmentTasksConditionMsgBinding?>(), View.OnCl
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        when (ruleType) {
+            "app" -> {
+                titleBar.setTitle(R.string.task_app)
+            }
+            "call" -> {
+                titleBar.setTitle(R.string.task_call)
+            }
+            else -> {
+                titleBar.setTitle(R.string.task_sms)
+            }
+        }
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        when (ruleType) {
-            "app" -> {
-                resultCode = TASK_CONDITION_APP
-                titleBar?.setTitle(R.string.task_app)
-                binding!!.ivTaskApp.visibility = View.VISIBLE
-                binding!!.layoutSimSlot.visibility = View.GONE
-                binding!!.rbPhone.visibility = View.GONE
-                binding!!.rbCallType.visibility = View.GONE
-                binding!!.rbContent.visibility = View.GONE
-                binding!!.tvMuRuleTips.setText(R.string.mu_rule_app_tips)
-                //初始化APP下拉列表
-                initAppSpinner()
-                //监听已安装App信息列表加载完成事件
-                LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java).observeStickyForever(appListObserver)
-            }
-
-            "call" -> {
-                resultCode = TASK_CONDITION_CALL
-                titleBar?.setTitle(R.string.task_call)
-                binding!!.ivTaskCall.visibility = View.VISIBLE
-                binding!!.rbContent.visibility = View.GONE
-                binding!!.rbPackageName.visibility = View.GONE
-                binding!!.rbUid.visibility = View.GONE
-                binding!!.rbInformContent.visibility = View.GONE
-                binding!!.tvMuRuleTips.setText(R.string.mu_rule_call_tips)
-
-                //通话类型：1.来电挂机 2.去电挂机 3.未接来电 4.来电提醒 5.来电接通 6.去电拨出
-                binding!!.spCallType.setItems(CALL_TYPE_MAP.values.toList())
-                binding!!.spCallType.setOnItemSelectedListener { _: MaterialSpinner?, _: Int, _: Long, item: Any ->
-                    CALL_TYPE_MAP.forEach {
-                        if (it.value == item) callType = it.key.toInt()
-                    }
-                }
-                binding!!.spCallType.setOnNothingSelectedListener {
-                    callType = 1
-                    callTypeIndex = 0
-                    binding!!.spCallType.selectedIndex = callTypeIndex
-                }
-                binding!!.spCallType.selectedIndex = callTypeIndex
-            }
-
-            else -> {
-                titleBar?.setTitle(R.string.task_sms)
-                binding!!.ivTaskSms.visibility = View.VISIBLE
-                binding!!.rbCallType.visibility = View.GONE
-                binding!!.rbPackageName.visibility = View.GONE
-                binding!!.rbUid.visibility = View.GONE
-                binding!!.rbInformContent.visibility = View.GONE
-            }
-        }
-    }
-
-    override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-
-        binding!!.rgFiled.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
-            if (ruleType == "app" && appListSpinnerList.isNotEmpty()) {
-                binding!!.layoutAppList.visibility = if (checkedId == R.id.rb_inform_content) View.GONE else View.VISIBLE
-            }
-            when (checkedId) {
-                R.id.rb_transpond_all -> {
-                    binding!!.rgCheck.check(R.id.rb_is)
-                    binding!!.spCallType.visibility = View.GONE
-                    binding!!.tvMuRuleTips.visibility = View.GONE
-                    binding!!.layoutMatchType.visibility = View.GONE
-                    binding!!.layoutMatchValue.visibility = View.GONE
-                }
-
-                R.id.rb_multi_match -> {
-                    binding!!.rgCheck.check(R.id.rb_is)
-                    binding!!.spCallType.visibility = View.GONE
-                    binding!!.tvMuRuleTips.visibility = View.VISIBLE
-                    binding!!.layoutMatchType.visibility = View.GONE
-                    binding!!.layoutMatchValue.visibility = View.VISIBLE
-                    binding!!.etValue.visibility = View.VISIBLE
-                }
-
-                R.id.rb_call_type -> {
-                    binding!!.rgCheck.check(R.id.rb_is)
-                    binding!!.tvMuRuleTips.visibility = View.GONE
-                    binding!!.layoutMatchType.visibility = View.GONE
-                    binding!!.layoutMatchValue.visibility = View.VISIBLE
-                    binding!!.etValue.visibility = View.GONE
-                    binding!!.spCallType.visibility = View.VISIBLE
-                }
-
-                else -> {
-                    binding!!.spCallType.visibility = View.GONE
-                    binding!!.tvMuRuleTips.visibility = View.GONE
-                    binding!!.layoutMatchType.visibility = View.VISIBLE
-                    binding!!.layoutMatchValue.visibility = View.VISIBLE
-                    binding!!.etValue.visibility = View.VISIBLE
-                }
-            }
-        }
-        binding!!.rgCheck.setOnCheckedChangeListener { group: RadioGroup?, checkedId: Int ->
-            if (group != null && checkedId > 0) {
-                binding!!.rgCheck2.clearCheck()
-                group.check(checkedId)
-            }
-        }
-        binding!!.rgCheck2.setOnCheckedChangeListener { group: RadioGroup?, checkedId: Int ->
-            if (group != null && checkedId > 0) {
-                binding!!.rgCheck.clearCheck()
-                group.check(checkedId)
-            }
-        }
-
-        Log.d(TAG, "initViews eventData:$eventData")
+        // 恢复设置
         if (eventData != null) {
             val rule = Gson().fromJson(eventData, Rule::class.java)
             Log.d(TAG, rule.toString())
-
-            binding!!.rgSimSlot.check(rule.getSimSlotCheckId())
-            binding!!.rgFiled.check(rule.getFiledCheckId())
-            val checkId = rule.getCheckCheckId()
-            if (checkId == R.id.rb_is || checkId == R.id.rb_contain || checkId == R.id.rb_not_contain) {
-                binding!!.rgCheck.check(checkId)
-            } else {
-                binding!!.rgCheck2.check(checkId)
-            }
-            binding!!.etValue.setText(rule.value)
+            uiState.filed = rule.filed
+            uiState.check = rule.check
+            uiState.value = rule.value
+            uiState.simSlot = rule.simSlot
+            uiState.description = rule.description
             if (ruleType == "call" && rule.filed == FILED_CALL_TYPE) {
-                callType = rule.value.toInt()
-                callTypeIndex = callType - 1
-                binding!!.spCallType.selectedIndex = callTypeIndex
+                uiState.callType = rule.value.toInt()
+            }
+        } else {
+            uiState.filed = FILED_TRANSPOND_ALL
+            uiState.check = CHECK_IS
+            uiState.simSlot = CHECK_SIM_SLOT_ALL
+        }
+
+        binding!!.composeMsg.setContent {
+            MsgContent(uiState)
+        }
+
+        // LiveEventBus 监听应用列表加载完成
+        LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java).observeForever { result ->
+            Log.d(TAG, "EVENT_LOAD_APP_LIST: $result")
+        }
+    }
+
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun MsgContent(uiState: MsgUiState) {
+        var filed by remember { mutableStateOf(uiState.filed) }
+        var check by remember { mutableStateOf(uiState.check) }
+        var simSlot by remember { mutableStateOf(uiState.simSlot) }
+        var value by remember { mutableStateOf(uiState.value) }
+        var callType by remember { mutableStateOf(uiState.callType) }
+        var description by remember { mutableStateOf(uiState.description) }
+
+        // 同步 uiState 变化
+        androidx.compose.runtime.LaunchedEffect(uiState) {
+            filed = uiState.filed
+            check = uiState.check
+            simSlot = uiState.simSlot
+            value = uiState.value
+            callType = uiState.callType
+            description = uiState.description
+        }
+
+        val isApp = ruleType == "app"
+        val isCall = ruleType == "call"
+
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // 标题
+                    when (ruleType) {
+                        "app" -> CupertinoText(text = getString(R.string.task_app), style = CupertinoTheme.typography.body)
+                        "call" -> CupertinoText(text = getString(R.string.task_call), style = CupertinoTheme.typography.body)
+                        else -> CupertinoText(text = getString(R.string.task_sms), style = CupertinoTheme.typography.body)
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 字段选择
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(text = "字段", style = CupertinoTheme.typography.caption1, color = CupertinoTheme.colorScheme.secondaryLabel)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        fieldSelectionRow(
+                            label = getString(R.string.field_transpond_all),
+                            value = FILED_TRANSPOND_ALL,
+                            selected = filed == FILED_TRANSPOND_ALL,
+                            onClick = { filed = FILED_TRANSPOND_ALL },
+                        )
+                        fieldSelectionRow(
+                            label = getString(R.string.field_msg_content),
+                            value = FILED_MSG_CONTENT,
+                            selected = filed == FILED_MSG_CONTENT,
+                            onClick = { filed = FILED_MSG_CONTENT },
+                        )
+                        fieldSelectionRow(
+                            label = getString(R.string.field_phone_num),
+                            value = FILED_PHONE_NUM,
+                            selected = filed == FILED_PHONE_NUM,
+                            onClick = { filed = FILED_PHONE_NUM },
+                        )
+                        if (isCall) {
+                            fieldSelectionRow(
+                                label = getString(R.string.field_call_type),
+                                value = FILED_CALL_TYPE,
+                                selected = filed == FILED_CALL_TYPE,
+                                onClick = { filed = FILED_CALL_TYPE },
+                            )
+                        }
+                        if (isApp) {
+                            fieldSelectionRow(
+                                label = getString(R.string.field_package_name),
+                                value = FILED_PACKAGE_NAME,
+                                selected = filed == FILED_PACKAGE_NAME,
+                                onClick = { filed = FILED_PACKAGE_NAME },
+                            )
+                            fieldSelectionRow(
+                                label = getString(R.string.field_uid),
+                                value = FILED_UID,
+                                selected = filed == FILED_UID,
+                                onClick = { filed = FILED_UID },
+                            )
+                            fieldSelectionRow(
+                                label = getString(R.string.field_inform_content),
+                                value = FILED_INFORM_CONTENT,
+                                selected = filed == FILED_INFORM_CONTENT,
+                                onClick = { filed = FILED_INFORM_CONTENT },
+                            )
+                            fieldSelectionRow(
+                                label = getString(R.string.field_multi_match),
+                                value = FILED_MULTI_MATCH,
+                                selected = filed == FILED_MULTI_MATCH,
+                                onClick = { filed = FILED_MULTI_MATCH },
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 检查类型选择（非 transpond_all）
+                    if (filed != FILED_TRANSPOND_ALL) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            CupertinoText(text = "检查方式", style = CupertinoTheme.typography.caption1, color = CupertinoTheme.colorScheme.secondaryLabel)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                checkSelectionRow(
+                                    label = getString(R.string.check_is),
+                                    value = CHECK_IS,
+                                    selected = check == CHECK_IS,
+                                    onClick = { check = CHECK_IS },
+                                )
+                                checkSelectionRow(
+                                    label = getString(R.string.check_contain),
+                                    value = CHECK_CONTAIN,
+                                    selected = check == CHECK_CONTAIN,
+                                    onClick = { check = CHECK_CONTAIN },
+                                )
+                                checkSelectionRow(
+                                    label = getString(R.string.check_not_contain),
+                                    value = CHECK_NOT_CONTAIN,
+                                    selected = check == CHECK_NOT_CONTAIN,
+                                    onClick = { check = CHECK_NOT_CONTAIN },
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                checkSelectionRow(
+                                    label = getString(R.string.check_start_with),
+                                    value = CHECK_START_WITH,
+                                    selected = check == CHECK_START_WITH,
+                                    onClick = { check = CHECK_START_WITH },
+                                )
+                                checkSelectionRow(
+                                    label = getString(R.string.check_end_with),
+                                    value = CHECK_END_WITH,
+                                    selected = check == CHECK_END_WITH,
+                                    onClick = { check = CHECK_END_WITH },
+                                )
+                                checkSelectionRow(
+                                    label = getString(R.string.check_regex),
+                                    value = CHECK_REGEX,
+                                    selected = check == CHECK_REGEX,
+                                    onClick = { check = CHECK_REGEX },
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    // SIM 卡槽选择（非 app）
+                    if (!isApp) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            CupertinoText(text = "SIM卡槽", style = CupertinoTheme.typography.caption1, color = CupertinoTheme.colorScheme.secondaryLabel)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                simSelectionRow(
+                                    label = getString(R.string.sim1),
+                                    value = CHECK_SIM_SLOT_1,
+                                    selected = simSlot == CHECK_SIM_SLOT_1,
+                                    onClick = { simSlot = CHECK_SIM_SLOT_1 },
+                                )
+                                simSelectionRow(
+                                    label = getString(R.string.sim2),
+                                    value = CHECK_SIM_SLOT_2,
+                                    selected = simSlot == CHECK_SIM_SLOT_2,
+                                    onClick = { simSlot = CHECK_SIM_SLOT_2 },
+                                )
+                                simSelectionRow(
+                                    label = "全部",
+                                    value = CHECK_SIM_SLOT_ALL,
+                                    selected = simSlot == CHECK_SIM_SLOT_ALL,
+                                    onClick = { simSlot = CHECK_SIM_SLOT_ALL },
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    // 值输入（非 transpond_all）
+                    if (filed != FILED_TRANSPOND_ALL) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            CupertinoText(text = "匹配值", style = CupertinoTheme.typography.caption1, color = CupertinoTheme.colorScheme.secondaryLabel)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            BasicTextField(
+                                value = value,
+                                onValueChange = { value = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                            )
+                            if (isCall && filed == FILED_CALL_TYPE) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                CupertinoText(
+                                    text = "通话类型：${CALL_TYPE_MAP[callType.toString()] ?: callType}",
+                                    style = CupertinoTheme.typography.caption1,
+                                    color = CupertinoTheme.colorScheme.secondaryLabel,
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    // 通话类型选择（仅 call 模式且字段为 call_type）
+                    if (isCall && filed == FILED_CALL_TYPE) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            CupertinoText(text = "通话类型", style = CupertinoTheme.typography.caption1, color = CupertinoTheme.colorScheme.secondaryLabel)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                CALL_TYPE_MAP.entries.forEach { (key, callTypeName) ->
+                                    callTypeSelectionRow(
+                                        label = callTypeName,
+                                        selected = callType == key.toInt(),
+                                        onClick = { callType = key.toInt() },
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    // 测试按钮
+                    CupertinoButton(
+                        onClick = {
+                            testRule()
+                        },
+                        size = CupertinoButtonSize.Small,
+                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                    ) {
+                        CupertinoText(text = "测试")
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 底部按钮
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        CupertinoButton(
+                            onClick = {
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.discard))
+                        }
+                        CupertinoButton(
+                            onClick = {
+                                saveRule()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.submit))
+                        }
+                    }
+                }
             }
         }
     }
 
-    @SingleClick
-    override fun onClick(v: View) {
+    @Composable
+    private fun fieldSelectionRow(
+        label: String,
+        value: String,
+        selected: Boolean,
+        onClick: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CupertinoButton(
+                onClick = onClick,
+                size = CupertinoButtonSize.Small,
+                colors = if (selected)
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+                else
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+            ) {
+                CupertinoText(text = label)
+            }
+        }
+    }
+
+    @Composable
+    private fun checkSelectionRow(
+        label: String,
+        value: String,
+        selected: Boolean,
+        onClick: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CupertinoButton(
+                onClick = onClick,
+                size = CupertinoButtonSize.Small,
+                colors = if (selected)
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+                else
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+            ) {
+                CupertinoText(text = label)
+            }
+        }
+    }
+
+    @Composable
+    private fun simSelectionRow(
+        label: String,
+        value: String,
+        selected: Boolean,
+        onClick: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CupertinoButton(
+                onClick = onClick,
+                size = CupertinoButtonSize.Small,
+                colors = if (selected)
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+                else
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+            ) {
+                CupertinoText(text = label)
+            }
+        }
+    }
+
+    @Composable
+    private fun callTypeSelectionRow(
+        label: String,
+        selected: Boolean,
+        onClick: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CupertinoButton(
+                onClick = onClick,
+                size = CupertinoButtonSize.Small,
+                colors = if (selected)
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+                else
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+            ) {
+                CupertinoText(text = label)
+            }
+        }
+    }
+
+    private fun testRule() {
         try {
-            when (v.id) {
-                R.id.btn_test -> {
-                    val ruleNew = checkForm()
-                    testRule(ruleNew)
-                    return
-                }
-
-                R.id.btn_del -> {
-                    popToBack()
-                    return
-                }
-
-                R.id.btn_save -> {
-                    val settingVo = checkForm()
-                    val intent = Intent()
-                    intent.putExtra(KEY_BACK_DESCRIPTION_CONDITION, settingVo.description)
-                    intent.putExtra(KEY_BACK_DATA_CONDITION, Gson().toJson(settingVo))
-                    setFragmentResult(resultCode, intent)
-                    popToBack()
-                    return
-                }
+            val rule = checkForm()
+            val msg = MsgInfo(
+                ruleType,
+                if (rule.filed == FILED_PHONE_NUM) "13800138000" else "",
+                rule.value,
+                Date(),
+                "SIM1_测试",
+                0,
+                0,
+                1
+            )
+            if (rule.checkMsg(msg)) {
+                XToastUtils.success(getString(R.string.matched_rule))
+            } else {
+                XToastUtils.error(getString(R.string.unmatched_rule))
             }
         } catch (e: Exception) {
             XToastUtils.error(e.message.toString())
-            e.printStackTrace()
-            Log.e(TAG, e.toString())
         }
     }
 
-    //初始化APP下拉列表
-    private fun initAppSpinner() {
-        if (ruleType != "app") return
-
-        //未开启异步获取已安装App信息开关时，规则编辑不显示已安装APP下拉框
-        if (!SettingUtils.enableLoadUserAppList && !SettingUtils.enableLoadSystemAppList) return
-
-        if (App.UserAppList.isEmpty() && App.SystemAppList.isEmpty()) {
-            XToastUtils.info(getString(R.string.loading_app_list))
-            val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
-            WorkManager.getInstance(XUtil.getContext()).enqueue(request)
-            return
-        }
-
-        appListSpinnerList.clear()
-        if (SettingUtils.enableLoadUserAppList) {
-            for (appInfo in App.UserAppList) {
-                if (TextUtils.isEmpty(appInfo.packageName)) continue
-                appListSpinnerList.add(AppListAdapterItem(appInfo.name, appInfo.icon, appInfo.packageName))
+    private fun saveRule() {
+        try {
+            val rule = checkForm()
+            val intent = Intent()
+            intent.putExtra(KEY_BACK_DESCRIPTION_CONDITION, rule.description)
+            intent.putExtra(KEY_BACK_DATA_CONDITION, Gson().toJson(rule))
+            val resultCode = when (ruleType) {
+                "app" -> TASK_CONDITION_APP
+                "call" -> TASK_CONDITION_CALL
+                else -> TASK_CONDITION_SMS
             }
+            setFragmentResult(resultCode, intent)
+            popToBack()
+        } catch (e: Exception) {
+            XToastUtils.error(e.message.toString())
         }
-        if (SettingUtils.enableLoadSystemAppList) {
-            for (appInfo in App.SystemAppList) {
-                if (TextUtils.isEmpty(appInfo.packageName)) continue
-                appListSpinnerList.add(AppListAdapterItem(appInfo.name, appInfo.icon, appInfo.packageName))
-            }
-        }
-
-        //列表为空也不显示下拉框
-        if (appListSpinnerList.isEmpty()) return
-
-        appListSpinnerAdapter = AppListSpinnerAdapter(appListSpinnerList).setIsFilterKey(true).setFilterColor("#EF5362").setBackgroundSelector(R.drawable.selector_custom_spinner_bg)
-        binding!!.spApp.setAdapter(appListSpinnerAdapter)
-        binding!!.spApp.setOnItemClickListener { _: AdapterView<*>, _: View, position: Int, _: Long ->
-            try {
-                val appInfo = appListSpinnerAdapter.getItemSource(position) as AppListAdapterItem
-                CommonUtils.insertOrReplaceText2Cursor(binding!!.etValue, appInfo.packageName.toString())
-            } catch (e: Exception) {
-                XToastUtils.error(e.message.toString())
-            }
-        }
-        binding!!.layoutAppList.visibility = View.VISIBLE
-
     }
 
-    //提交前检查表单
     private fun checkForm(): Rule {
-        val filed = when (binding!!.rgFiled.checkedRadioButtonId) {
-            R.id.rb_content -> FILED_MSG_CONTENT
-            R.id.rb_phone -> FILED_PHONE_NUM
-            R.id.rb_call_type -> FILED_CALL_TYPE
-            R.id.rb_package_name -> FILED_PACKAGE_NAME
-            R.id.rb_uid -> FILED_UID
-            R.id.rb_inform_content -> FILED_INFORM_CONTENT
-            R.id.rb_multi_match -> FILED_MULTI_MATCH
-            else -> FILED_TRANSPOND_ALL
-        }
-        val check = when (kotlin.math.max(binding!!.rgCheck.checkedRadioButtonId, binding!!.rgCheck2.checkedRadioButtonId)) {
-            R.id.rb_contain -> CHECK_CONTAIN
-            R.id.rb_not_contain -> CHECK_NOT_CONTAIN
-            R.id.rb_start_with -> CHECK_START_WITH
-            R.id.rb_end_with -> CHECK_END_WITH
-            R.id.rb_regex -> CHECK_REGEX
-            else -> CHECK_IS
-        }
-        var value = binding!!.etValue.text.toString().trim()
+        val filed = uiState.filed
+        val check = uiState.check
+        var value = uiState.value.trim()
+
         if (FILED_CALL_TYPE == filed) {
-            value = callType.toString()
-            if (callType !in 1..6) {
-                throw Exception(getString(R.string.invalid_call_type))
-            }
-        } else if (FILED_TRANSPOND_ALL != filed && TextUtils.isEmpty(value)) {
+            value = uiState.callType.toString()
+        } else if (FILED_TRANSPOND_ALL != filed && value.isEmpty()) {
             throw Exception(getString(R.string.invalid_match_value))
         }
-        if (FILED_MULTI_MATCH == filed) {
-            val lineError = checkMultiMatch(value)
-            if (lineError > 0) {
-                throw Exception(String.format(getString(R.string.invalid_multi_match), lineError))
-            }
-        }
 
-        val simSlot = when (binding!!.rgSimSlot.checkedRadioButtonId) {
-            R.id.rb_sim_slot_1 -> CHECK_SIM_SLOT_1
-            R.id.rb_sim_slot_2 -> CHECK_SIM_SLOT_2
-            else -> CHECK_SIM_SLOT_ALL
-        }
+        val simSlot = uiState.simSlot
 
-        return Rule(0, ruleType, filed, check, value, 0, "", "", simSlot, STATUS_ON, Date(), listOf())
+        return Rule(
+            0,
+            ruleType,
+            filed,
+            check,
+            value,
+            0,
+            "",
+            "",
+            simSlot,
+            STATUS_ON,
+            Date(),
+            emptyList()
+        )
     }
 
-    //检查多重匹配规则是否正确
-    private fun checkMultiMatch(ruleStr: String?): Int {
-        if (TextUtils.isEmpty(ruleStr)) return 0
-
-        //Log.d(TAG, getString(R.string.regex_multi_match))
-        val regex = Regex(pattern = getString(R.string.regex_multi_match))
-        var lineNum = 1
-        val lineArray = ruleStr?.split("\\n".toRegex())?.toTypedArray()
-        for (line in lineArray!!) {
-            Log.d(TAG, line)
-            if (!line.matches(regex)) return lineNum
-            lineNum++
-        }
-
-        return 0
-    }
-
-    private fun testRule(rule: Rule) {
-        val dialogTest = View.inflate(requireContext(), R.layout.dialog_rule_test, null)
-        val tvSimSlot = dialogTest.findViewById<TextView>(R.id.tv_sim_slot)
-        val rgSimSlot = dialogTest.findViewById<RadioGroup>(R.id.rg_sim_slot)
-        val tvFrom = dialogTest.findViewById<TextView>(R.id.tv_from)
-        val etFrom = dialogTest.findViewById<EditText>(R.id.et_from)
-        val tvTitle = dialogTest.findViewById<TextView>(R.id.tv_title)
-        val etTitle = dialogTest.findViewById<EditText>(R.id.et_title)
-        val tvContent = dialogTest.findViewById<TextView>(R.id.tv_content)
-        val etContent = dialogTest.findViewById<EditText>(R.id.et_content)
-        //通话类型
-        val tvCallType = dialogTest.findViewById<TextView>(R.id.tv_call_type)
-        val spCallType = dialogTest.findViewById<MaterialSpinner>(R.id.sp_call_type)
-        var callTypeTest = callType
-        var callTypeIndexTest = callTypeIndex
-
-        if ("app" == ruleType) {
-            tvSimSlot.visibility = View.GONE
-            rgSimSlot.visibility = View.GONE
-            tvTitle.visibility = View.VISIBLE
-            etTitle.visibility = View.VISIBLE
-            tvFrom.setText(R.string.test_package_name)
-            tvContent.setText(R.string.test_inform_content)
-            tvCallType.visibility = View.GONE
-            spCallType.visibility = View.GONE
-        } else if ("call" == ruleType) {
-            tvContent.visibility = View.GONE
-            etContent.visibility = View.GONE
-            tvCallType.visibility = View.VISIBLE
-            spCallType.visibility = View.VISIBLE
-            spCallType.setItems(CALL_TYPE_MAP.values.toList())
-            spCallType.setOnItemSelectedListener { _: MaterialSpinner?, _: Int, _: Long, item: Any ->
-                CALL_TYPE_MAP.forEach {
-                    if (it.value == item) callTypeTest = it.key.toInt()
-                }
-            }
-            spCallType.setOnNothingSelectedListener {
-                callTypeTest = callType
-                callTypeIndexTest = callTypeIndex
-                spCallType.selectedIndex = callTypeIndexTest
-            }
-            spCallType.selectedIndex = callTypeIndexTest
-        }
-
-        CupertinoUi.install(dialogTest, false)
-        MaterialDialog.Builder(requireContext()).iconRes(android.R.drawable.ic_dialog_email).title(R.string.rule_tester).customView(dialogTest, true).cancelable(false).autoDismiss(false).neutralText(R.string.action_back).neutralColor(getColors(R.color.darkGrey)).onNeutral { dialog: MaterialDialog?, _: DialogAction? ->
-            dialog?.dismiss()
-        }.positiveText(R.string.action_test).onPositive { _: MaterialDialog?, _: DialogAction? ->
-            try {
-                val simSlot = when (if (ruleType == "app") -1 else rgSimSlot.checkedRadioButtonId) {
-                    R.id.rb_sim_slot_1 -> 0
-                    R.id.rb_sim_slot_2 -> 1
-                    else -> -1
-                }
-
-                val testSim = "SIM" + (simSlot + 1)
-                val ruleSim: String = rule.simSlot
-                if (ruleSim != "ALL" && ruleSim != testSim) {
-                    throw Exception(getString(R.string.card_slot_does_not_match))
-                }
-
-                //获取卡槽信息
-                val simInfo = when (simSlot) {
-                    0 -> "SIM1_" + SettingUtils.extraSim1
-                    1 -> "SIM2_" + SettingUtils.extraSim2
-                    else -> etTitle.text.toString()
-                }
-                val subId = when (simSlot) {
-                    0 -> SettingUtils.subidSim1
-                    1 -> SettingUtils.subidSim2
-                    else -> 0
-                }
-
-                val msg = StringBuilder()
-                if (ruleType == "call") {
-                    val phoneNumber = etFrom.text.toString()
-                    val contacts = PhoneUtils.getContactByNumber(phoneNumber)
-                    val contactName = if (contacts.isNotEmpty()) contacts[0].name else getString(R.string.unknown_number)
-                    msg.append(getString(R.string.contact)).append(contactName).append("\n")
-                    msg.append(getString(R.string.mandatory_type))
-                    msg.append(CALL_TYPE_MAP[callType.toString()] ?: getString(R.string.unknown_call))
-                } else {
-                    msg.append(etContent.text.toString())
-                }
-
-                val msgInfo = MsgInfo(ruleType, etFrom.text.toString(), msg.toString(), Date(), simInfo, simSlot, subId, callTypeTest)
-                if (!rule.checkMsg(msgInfo)) {
-                    throw Exception(getString(R.string.unmatched_rule))
-                }
-
-                XToastUtils.success(getString(R.string.matched_rule))
-
-            } catch (e: Exception) {
-                XToastUtils.error(e.message.toString())
-            }
-        }.show()
+    private class MsgUiState {
+        var filed by mutableStateOf(FILED_TRANSPOND_ALL)
+        var check by mutableStateOf(CHECK_IS)
+        var simSlot by mutableStateOf(CHECK_SIM_SLOT_ALL)
+        var value by mutableStateOf("")
+        var callType by mutableStateOf(1)
+        var description by mutableStateOf("")
     }
 }

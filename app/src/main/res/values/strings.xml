@@ -1033,6 +1033,22 @@
     <string name="meter">米</string>
     <string name="uid">UID</string>
 
+    <string name="field_msg_content">短信内容</string>
+    <string name="field_phone_num">手机号</string>
+    <string name="field_call_type">通话类型</string>
+    <string name="field_package_name">APP包名</string>
+    <string name="field_uid">UID</string>
+    <string name="field_inform_content">通知内容</string>
+    <string name="field_multi_match">多重匹配</string>
+    <string name="field_transpond_all">全部转发</string>
+
+    <string name="check_is">等于</string>
+    <string name="check_contain">包含</string>
+    <string name="check_not_contain">不包含</string>
+    <string name="check_start_with">开头为</string>
+    <string name="check_end_with">结尾为</string>
+    <string name="check_regex">正则匹配</string>
+
     <string name="enable_bluetooth">发现蓝牙设备服务</string>
     <string name="enable_bluetooth_dialog">必须开启发现蓝牙设备服务，才能使用获取！\n是否立即启用？</string>
     <string name="enable_bluetooth_tips">以便支持 自动任务 等需要发现蓝牙的功能</string>
