@@ -10,14 +10,19 @@ import cn.ppps.forwarder.database.dao.RuleDao
 import cn.ppps.forwarder.database.entity.Rule
 import cn.ppps.forwarder.database.ext.ioThread
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 
 class RuleViewModel(private val dao: RuleDao) : ViewModel() {
-    private var type: String = "sms"
+    private val _type = MutableStateFlow("sms")
+    val type: String get() = _type.value
 
     fun setType(type: String): RuleViewModel {
-        this.type = type
+        _type.value = type
         return this
     }
+
+    fun refresh() {}
 
     val allRules: Flow<PagingData<Rule>> = Pager(
         config = PagingConfig(
@@ -25,7 +30,10 @@ class RuleViewModel(private val dao: RuleDao) : ViewModel() {
             enablePlaceholders = false,
             initialLoadSize = 10
         )
-    ) { dao.pagingSource(type) }.flow.cachedIn(viewModelScope)
+    ) { dao.pagingSource(_type.value) }.flow.cachedIn(viewModelScope)
+
+    val rules: Flow<List<Rule>> = _type
+        .flatMapLatest { t -> dao.flowByType(t) }
 
     fun insertOrUpdate(rule: Rule) = ioThread {
         if (rule.id > 0) dao.update(rule) else dao.insert(rule)

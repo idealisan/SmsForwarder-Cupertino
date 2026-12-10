@@ -379,6 +379,8 @@ dependencies {
     def paging_version = "3.1.1"
     //noinspection GradleDependency
     implementation "androidx.paging:paging-runtime-ktx:$paging_version"
+    //noinspection GradleDependency
+    implementation "androidx.paging:paging-compose:$paging_version"
     // alternatively - without Android dependencies for tests
     //noinspection GradleDependency
     testImplementation "androidx.paging:paging-common-ktx:$paging_version"

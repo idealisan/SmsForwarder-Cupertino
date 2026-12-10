@@ -9,6 +9,7 @@ import androidx.room.RawQuery
 import androidx.room.Transaction
 import androidx.room.Update
 import androidx.sqlite.db.SupportSQLiteQuery
+import kotlinx.coroutines.flow.Flow
 import cn.ppps.forwarder.database.entity.Rule
 import io.reactivex.Completable
 import io.reactivex.Single
@@ -46,6 +47,9 @@ interface RuleDao {
     @Transaction
     @Query("SELECT * FROM Rule where type=:type ORDER BY id DESC")
     fun pagingSource(type: String): PagingSource<Int, Rule>
+
+    @Query("SELECT * FROM Rule where type=:type ORDER BY id DESC")
+    fun flowByType(type: String): Flow<List<Rule>>
 
     @Transaction
     @Query("SELECT * FROM Rule where type=:type and status=:status and (sim_slot='ALL' or sim_slot=:simSlot)")
