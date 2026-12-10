@@ -19,13 +19,4 @@ data class WeworkAgentSetting(
     val proxyUsername: String = "",
     val proxyPassword: String = "",
     val customizeAPI: String = "https://qyapi.weixin.qq.com",
-) : Serializable {
-
-    fun getProxyTypeCheckId(): Int {
-        return when (proxyType) {
-            Proxy.Type.HTTP -> R.id.rb_proxyHttp
-            Proxy.Type.SOCKS -> R.id.rb_proxySocks
-            else -> R.id.rb_proxyNone
-        }
-    }
-}
+) : Serializable
