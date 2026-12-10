@@ -1,10 +1,23 @@
 package cn.ppps.forwarder.fragment.client
 
+import android.text.TextUtils
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentClientLocationBinding
@@ -17,23 +30,26 @@ import cn.ppps.forwarder.utils.RSACrypt
 import cn.ppps.forwarder.utils.SM4Crypt
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
-import com.xuexiang.xaop.annotation.SingleClick
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import com.xuexiang.xhttp2.XHttp
 import com.xuexiang.xhttp2.callback.SimpleCallBack
 import com.xuexiang.xhttp2.exception.ApiException
 import com.xuexiang.xpage.annotation.Page
-import com.xuexiang.xrouter.utils.TextUtils
-import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.grouplist.XUIGroupListView
 import com.xuexiang.xutil.data.ConvertTools
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 
 @Suppress("PrivatePropertyName")
 @Page(name = "远程找手机")
-class LocationFragment : BaseFragment<FragmentClientLocationBinding?>(), View.OnClickListener {
+class LocationFragment : BaseFragment<FragmentClientLocationBinding?>() {
 
     private val TAG: String = LocationFragment::class.java.simpleName
-    private var mCountDownHelper: CountDownButtonHelper? = null
 
     override fun viewBindingInflate(
         inflater: LayoutInflater,
@@ -43,44 +59,124 @@ class LocationFragment : BaseFragment<FragmentClientLocationBinding?>(), View.On
     }
 
     override fun initTitle(): TitleBar? {
-        return super.initTitle()!!.setImmersive(false).setTitle(R.string.api_location)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.api_location)
+        return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        //发送按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnRefresh, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnRefresh.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnRefresh.text = getString(R.string.refresh)
-            }
-        })
-
-        getLocation()
-    }
-
-    override fun initListeners() {
-        binding!!.btnRefresh.setOnClickListener(this)
-    }
-
-    @SingleClick
-    override fun onClick(v: View) {
-        when (v.id) {
-            R.id.btn_refresh -> {
-                getLocation()
-            }
-
-            else -> {}
+        binding!!.composeLocation.setContent {
+            LocationContent()
         }
     }
 
-    private fun getLocation() {
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun LocationContent() {
+        var locationItems by remember { mutableStateOf(emptyList<String>()) }
+        var countDownSeconds by remember { mutableStateOf(0) }
+        var isRefreshing by remember { mutableStateOf(false) }
+
+        // 倒计时
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (countDownSeconds > 0) {
+                var remaining = countDownSeconds
+                while (remaining > 0) {
+                    Thread.sleep(1000)
+                    remaining--
+                    countDownSeconds = remaining
+                }
+            }
+        }
+
+        // 初始加载
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            isRefreshing = true
+            getLocation { result ->
+                isRefreshing = false
+                when (result) {
+                    is LocationResult.Success -> {
+                        locationItems = result.data
+                    }
+                    is LocationResult.Failure -> {
+                        XToastUtils.error(result.exception?.message ?: getString(R.string.request_failed))
+                    }
+                }
+            }
+        }
+
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // 定位图标（用文本符号代替）
+                    CupertinoText(
+                        text = "📍",
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    if (isRefreshing) {
+                        CupertinoText(
+                            text = "定位中...",
+                            style = CupertinoTheme.typography.body,
+                        )
+                    } else if (locationItems.isEmpty()) {
+                        CupertinoText(
+                            text = "暂无定位数据",
+                            style = CupertinoTheme.typography.body,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            locationItems.forEach { item ->
+                                CupertinoText(
+                                    text = item,
+                                    style = CupertinoTheme.typography.body,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 刷新按钮
+                    CupertinoButton(
+                        onClick = {
+                            isRefreshing = true
+                            countDownSeconds = SettingUtils.requestTimeout
+                            getLocation { result ->
+                                isRefreshing = false
+                                when (result) {
+                                    is LocationResult.Success -> {
+                                        locationItems = result.data
+                                    }
+                                    is LocationResult.Failure -> {
+                                        XToastUtils.error(result.exception?.message ?: getString(R.string.request_failed))
+                                    }
+                                }
+                            }
+                        },
+                        size = CupertinoButtonSize.Small,
+                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                    ) {
+                        CupertinoText(
+                            text = if (countDownSeconds > 0) getString(R.string.seconds_n, countDownSeconds) else getString(R.string.refresh),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun getLocation(callback: (LocationResult) -> Unit) {
         val requestUrl: String = HttpServerUtils.serverAddress + "/location/query"
         Log.i(TAG, "requestUrl:$requestUrl")
 
@@ -110,6 +206,7 @@ class LocationFragment : BaseFragment<FragmentClientLocationBinding?>(), View.On
                     XToastUtils.error(getString(R.string.request_failed) + e.message)
                     e.printStackTrace()
                     Log.e(TAG, e.toString())
+                    callback(LocationResult.Failure(Exception(getString(R.string.request_failed) + e.message)))
                     return
                 }
                 postRequest.upString(requestMsg)
@@ -118,7 +215,6 @@ class LocationFragment : BaseFragment<FragmentClientLocationBinding?>(), View.On
             3 -> {
                 try {
                     val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
-                    //requestMsg = Base64.encode(requestMsg.toByteArray())
                     val encryptCBC = SM4Crypt.encrypt(requestMsg.toByteArray(), sm4Key)
                     requestMsg = ConvertTools.bytes2HexString(encryptCBC)
                     Log.i(TAG, "requestMsg: $requestMsg")
@@ -126,6 +222,7 @@ class LocationFragment : BaseFragment<FragmentClientLocationBinding?>(), View.On
                     XToastUtils.error(getString(R.string.request_failed) + e.message)
                     e.printStackTrace()
                     Log.e(TAG, e.toString())
+                    callback(LocationResult.Failure(Exception(getString(R.string.request_failed) + e.message)))
                     return
                 }
                 postRequest.upString(requestMsg)
@@ -136,11 +233,10 @@ class LocationFragment : BaseFragment<FragmentClientLocationBinding?>(), View.On
             }
         }
 
-        mCountDownHelper?.start()
         postRequest.execute(object : SimpleCallBack<String>() {
             override fun onError(e: ApiException) {
                 XToastUtils.error(e.displayMessage)
-                mCountDownHelper?.finish()
+                callback(LocationResult.Failure(Exception(e.displayMessage)))
             }
 
             override fun onSuccess(response: String) {
@@ -160,35 +256,29 @@ class LocationFragment : BaseFragment<FragmentClientLocationBinding?>(), View.On
                     val resp: BaseResponse<LocationInfo> = Gson().fromJson(json, object : TypeToken<BaseResponse<LocationInfo>>() {}.type)
                     if (resp.code == 200) {
                         XToastUtils.success(getString(R.string.request_succeeded))
-                        mCountDownHelper?.finish()
-
                         val locationInfo = resp.data ?: return
-
-                        val groupListView = binding!!.infoList
-                        groupListView.removeAllViews()
-                        val section = XUIGroupListView.newSection(context)
-                        section.addItemView(groupListView.createItemView(String.format(getString(R.string.location_longitude), locationInfo.longitude))) {}
-                        section.addItemView(groupListView.createItemView(String.format(getString(R.string.location_latitude), locationInfo.latitude))) {}
-                        if (locationInfo.address != "") section.addItemView(groupListView.createItemView(String.format(getString(R.string.location_address), locationInfo.address))) {}
-                        if (locationInfo.time != "") section.addItemView(groupListView.createItemView(String.format(getString(R.string.location_time), locationInfo.time))) {}
-                        if (locationInfo.provider != "") section.addItemView(groupListView.createItemView(String.format(getString(R.string.location_provider), locationInfo.provider))) {}
-                        section.addTo(groupListView)
+                        val items = mutableListOf<String>()
+                        items.add(String.format(getString(R.string.location_longitude), locationInfo.longitude))
+                        items.add(String.format(getString(R.string.location_latitude), locationInfo.latitude))
+                        if (locationInfo.address.isNotEmpty()) items.add(String.format(getString(R.string.location_address), locationInfo.address))
+                        if (locationInfo.time.isNotEmpty()) items.add(String.format(getString(R.string.location_time), locationInfo.time))
+                        if (locationInfo.provider.isNotEmpty()) items.add(String.format(getString(R.string.location_provider), locationInfo.provider))
+                        callback(LocationResult.Success(items))
                     } else {
-                        XToastUtils.error(getString(R.string.request_failed) + resp.msg)
+                        callback(LocationResult.Failure(Exception(getString(R.string.request_failed) + resp.msg)))
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
                     Log.e(TAG, e.toString())
                     XToastUtils.error(getString(R.string.request_failed) + response)
+                    callback(LocationResult.Failure(Exception(getString(R.string.request_failed) + response)))
                 }
-                mCountDownHelper?.finish()
             }
         })
     }
 
-    override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
-        super.onDestroyView()
+    private sealed class LocationResult {
+        data class Success(val data: List<String>) : LocationResult()
+        data class Failure(val exception: Exception?) : LocationResult()
     }
-
 }
