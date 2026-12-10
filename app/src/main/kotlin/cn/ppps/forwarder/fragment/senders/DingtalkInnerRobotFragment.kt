@@ -1,68 +1,72 @@
 package cn.ppps.forwarder.fragment.senders
 
-import android.annotation.SuppressLint
 import android.text.TextUtils
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.widget.CompoundButton
-import android.widget.RadioGroup
-import androidx.fragment.app.viewModels
-import com.google.gson.Gson
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
-import cn.ppps.forwarder.database.entity.Sender
-import cn.ppps.forwarder.database.viewmodel.BaseViewModelFactory
-import cn.ppps.forwarder.database.viewmodel.SenderViewModel
 import cn.ppps.forwarder.databinding.FragmentSendersDingtalkInnerRobotBinding
+import cn.ppps.forwarder.database.entity.Sender
 import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.entity.setting.DingtalkInnerRobotSetting
-import cn.ppps.forwarder.utils.CommonUtils
 import cn.ppps.forwarder.utils.EVENT_TOAST_ERROR
-import cn.ppps.forwarder.utils.KEY_SENDER_CLONE
-import cn.ppps.forwarder.utils.KEY_SENDER_ID
 import cn.ppps.forwarder.utils.KEY_SENDER_TEST
-import cn.ppps.forwarder.utils.KEY_SENDER_TYPE
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
-import cn.ppps.forwarder.utils.sender.DingtalkInnerRobotUtils
+import com.google.gson.Gson
 import com.jeremyliao.liveeventbus.LiveEventBus
-import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
-import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import io.reactivex.SingleObserver
-import io.reactivex.android.schedulers.AndroidSchedulers
-import io.reactivex.disposables.Disposable
-import io.reactivex.schedulers.Schedulers
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoSwitch
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.net.Proxy
 import java.util.Date
 
 @Page(name = "钉钉企业机器人")
-@Suppress("PrivatePropertyName")
-class DingtalkInnerRobotFragment : BaseFragment<FragmentSendersDingtalkInnerRobotBinding?>(), View.OnClickListener, CompoundButton.OnCheckedChangeListener {
+class DingtalkInnerRobotFragment : BaseFragment<FragmentSendersDingtalkInnerRobotBinding?>() {
 
     private val TAG: String = DingtalkInnerRobotFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
-    private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
-    private var mCountDownHelper: CountDownButtonHelper? = null
+    private val scope = CoroutineScope(Dispatchers.Main)
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_ID)
+    @AutoWired(name = "sender_id")
     var senderId: Long = 0
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_TYPE)
+    @AutoWired(name = "sender_type")
     var senderType: Int = 0
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_CLONE)
+    @AutoWired(name = "sender_clone")
     var isClone: Boolean = false
 
     override fun initArgs() {
@@ -77,208 +81,394 @@ class DingtalkInnerRobotFragment : BaseFragment<FragmentSendersDingtalkInnerRobo
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false).setTitle(R.string.dingtalk_inner_robot)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.dingtalk_inner_robot)
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
-            }
-        })
-
-        //创建标签按钮
-        CommonUtils.createTagButtons(requireContext(), binding!!.glTitleTemplate, binding!!.etTitleTemplate)
-
-        //新增
         if (senderId <= 0) {
-            titleBar?.setSubTitle(getString(R.string.add_sender))
-            binding!!.btnDel.setText(R.string.discard)
+            binding!!.composeDingtalkInnerRobot.setContent {
+                DingtalkInnerContent(isNew = true, sender = null)
+            }
             return
         }
 
-        //编辑
-        binding!!.btnDel.setText(R.string.del)
-        Core.sender.get(senderId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(object : SingleObserver<Sender> {
-            override fun onSubscribe(d: Disposable) {}
-
-            override fun onError(e: Throwable) {
-                e.printStackTrace()
-                Log.e(TAG, "onError:$e")
+        Core.sender.get(senderId).subscribe({ sender ->
+            binding!!.composeDingtalkInnerRobot.setContent {
+                DingtalkInnerContent(isNew = false, sender = sender)
             }
-
-            override fun onSuccess(sender: Sender) {
-                if (isClone) {
-                    titleBar?.setSubTitle(getString(R.string.clone_sender) + ": " + sender.name)
-                    binding!!.btnDel.setText(R.string.discard)
-                } else {
-                    titleBar?.setSubTitle(getString(R.string.edit_sender) + ": " + sender.name)
-                }
-                binding!!.etName.setText(sender.name)
-                binding!!.sbEnable.isChecked = sender.status == 1
-                val settingVo = Gson().fromJson(sender.jsonSetting, DingtalkInnerRobotSetting::class.java)
-                Log.d(TAG, settingVo.toString())
-                if (settingVo != null) {
-                    binding!!.etAgentID.setText(settingVo.agentID)
-                    binding!!.etAppKey.setText(settingVo.appKey)
-                    binding!!.etAppSecret.setText(settingVo.appSecret)
-                    binding!!.etUserIds.setText(settingVo.userIds)
-                    binding!!.rgMsgType.check(settingVo.getMsgTypeCheckId())
-                    binding!!.etTitleTemplate.setText(settingVo.titleTemplate)
-                    binding!!.rgProxyType.check(settingVo.getProxyTypeCheckId())
-                    binding!!.etProxyHost.setText(settingVo.proxyHost)
-                    binding!!.etProxyPort.setText(settingVo.proxyPort)
-                    binding!!.sbProxyAuthenticator.isChecked = settingVo.proxyAuthenticator == true
-                    binding!!.etProxyUsername.setText(settingVo.proxyUsername)
-                    binding!!.etProxyPassword.setText(settingVo.proxyPassword)
-                }
-            }
+        }, { e ->
+            e.printStackTrace()
+            Log.e(TAG, "onError:$e")
         })
     }
 
-    override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        binding!!.sbProxyAuthenticator.setOnCheckedChangeListener(this)
-        binding!!.rgProxyType.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
-            if (checkedId == R.id.rb_proxyHttp || checkedId == R.id.rb_proxySocks) {
-                binding!!.layoutProxyHost.visibility = View.VISIBLE
-                binding!!.layoutProxyPort.visibility = View.VISIBLE
-                binding!!.layoutProxyAuthenticator.visibility = if (binding!!.sbProxyAuthenticator.isChecked) View.VISIBLE else View.GONE
-            } else {
-                binding!!.layoutProxyHost.visibility = View.GONE
-                binding!!.layoutProxyPort.visibility = View.GONE
-                binding!!.layoutProxyAuthenticator.visibility = View.GONE
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun DingtalkInnerContent(
+        isNew: Boolean,
+        sender: Sender?,
+    ) {
+        var name by remember { mutableStateOf(if (sender != null) sender.name else "") }
+        var isEnabled by remember { mutableStateOf(if (sender != null) sender.status == 1 else true) }
+
+        var settingVo by remember {
+            mutableStateOf(
+                if (sender != null) {
+                    Gson().fromJson(sender.jsonSetting, DingtalkInnerRobotSetting::class.java) ?: DingtalkInnerRobotSetting()
+                } else {
+                    DingtalkInnerRobotSetting()
+                }
+            )
+        }
+
+        var agentID by remember { mutableStateOf(settingVo.agentID) }
+        var appKey by remember { mutableStateOf(settingVo.appKey) }
+        var appSecret by remember { mutableStateOf(settingVo.appSecret) }
+        var userIds by remember { mutableStateOf(settingVo.userIds) }
+        var msgKey by remember { mutableStateOf(settingVo.msgKey) }
+        var titleTemplate by remember { mutableStateOf(settingVo.titleTemplate) }
+        var proxyType by remember { mutableStateOf(settingVo.proxyType) }
+        var proxyHost by remember { mutableStateOf(settingVo.proxyHost) }
+        var proxyPort by remember { mutableStateOf(settingVo.proxyPort) }
+        var proxyAuthenticator by remember { mutableStateOf(settingVo.proxyAuthenticator) }
+        var proxyUsername by remember { mutableStateOf(settingVo.proxyUsername) }
+        var proxyPassword by remember { mutableStateOf(settingVo.proxyPassword) }
+
+        var countDownSeconds by remember { mutableStateOf(0) }
+        var showDeleteConfirm by remember { mutableStateOf(false) }
+
+        val showProxy = proxyType != Proxy.Type.DIRECT
+        val showProxyAuth = showProxy && proxyAuthenticator
+        val isMarkdown = msgKey == "sampleMarkdown"
+
+        // 测试完成后重置倒计时
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            val disposable = LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observeForever {
+                if (it == "finish") {
+                    countDownSeconds = 0
+                }
             }
         }
-        binding!!.rgMsgType.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
-            binding!!.layoutCustomTemplate.visibility = if (checkedId == R.id.rb_msg_type_markdown) View.VISIBLE else View.GONE
-        }
-        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(this) { mCountDownHelper?.finish() }
-    }
 
-    @SuppressLint("SetTextI18n")
-    override fun onCheckedChanged(buttonView: CompoundButton, isChecked: Boolean) {
-        when (buttonView.id) {
-            R.id.sb_proxyAuthenticator -> {
-                binding!!.layoutProxyAuthenticator.visibility = if (isChecked) View.VISIBLE else View.GONE
-            }
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 名称 + 启用开关
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.sender_name_status),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        BasicTextField(
+                            value = name,
+                            onValueChange = { newValue: String -> name = newValue },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        CupertinoSwitch(
+                            checked = isEnabled,
+                            onCheckedChange = { isEnabled = it },
+                        )
+                    }
 
-            else -> {}
-        }
-    }
+                    Spacer(modifier = Modifier.height(16.dp))
 
-    @SingleClick
-    override fun onClick(v: View) {
-        try {
-            when (v.id) {
+                    // AgentID
+                    fieldRow(label = "AgentID", value = agentID, onChange = { agentID = it })
 
-                R.id.btn_test -> {
-                    mCountDownHelper?.start()
-                    Thread {
-                        try {
-                            val settingVo = checkSetting()
-                            Log.d(TAG, settingVo.toString())
-                            val name = binding!!.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
-                            val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
-                            DingtalkInnerRobotUtils.sendMsg(settingVo, msgInfo)
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                            Log.e(TAG, "onClick error:$e")
-                            LiveEventBus.get(EVENT_TOAST_ERROR, String::class.java).post(e.message.toString())
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // AppKey
+                    fieldRow(label = "AppKey", value = appKey, onChange = { appKey = it })
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // AppSecret
+                    fieldRow(label = "AppSecret", value = appSecret, onChange = { appSecret = it })
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // UserIds
+                    fieldRow(label = "UserIds", value = userIds, onChange = { userIds = it })
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 消息类型
+                    selectableGroup(
+                        label = "消息类型",
+                        entries = listOf(
+                            Pair("sampleText", "纯文本"),
+                            Pair("sampleMarkdown", "Markdown"),
+                        ),
+                        selected = msgKey,
+                        onSelect = { msgKey = it },
+                    )
+
+                    if (isMarkdown) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        fieldRow(label = getString(R.string.title_template), value = titleTemplate, onChange = { titleTemplate = it })
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 代理类型
+                    selectableGroup(
+                        label = "代理类型",
+                        entries = listOf(
+                            Pair("DIRECT", "直连"),
+                            Pair("HTTP", "HTTP"),
+                            Pair("SOCKS", "SOCKS"),
+                        ),
+                        selected = proxyType.toString(),
+                        onSelect = { proxyType = Proxy.Type.valueOf(it) },
+                    )
+
+                    if (showProxy) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        fieldRow(label = "代理主机", value = proxyHost, onChange = { proxyHost = it })
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        fieldRow(label = "代理端口", value = proxyPort, onChange = { proxyPort = it })
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CupertinoText(
+                                text = "代理身份验证",
+                                style = CupertinoTheme.typography.body,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            CupertinoSwitch(
+                                checked = proxyAuthenticator,
+                                onCheckedChange = { proxyAuthenticator = it },
+                            )
                         }
-                        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).post("finish")
-                    }.start()
-                    return
-                }
 
-                R.id.btn_del -> {
-                    if (senderId <= 0 || isClone) {
-                        popToBack()
-                        return
+                        if (showProxyAuth) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            fieldRow(label = "用户名", value = proxyUsername, onChange = { proxyUsername = it })
+
+                            Spacer(modifier = Modifier.height(16.dp))
+                            fieldRow(label = "密码", value = proxyPassword, onChange = { proxyPassword = it })
+                        }
                     }
 
-                    MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        viewModel.delete(senderId)
-                        XToastUtils.success(R.string.delete_sender_toast)
-                        popToBack()
-                    }.show()
-                    return
-                }
+                    Spacer(modifier = Modifier.height(24.dp))
 
-                R.id.btn_save -> {
-                    val name = binding!!.etName.text.toString().trim()
-                    if (TextUtils.isEmpty(name)) {
-                        throw Exception(getString(R.string.invalid_name))
+                    // 底部按钮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (senderId > 0 && !isClone && !showDeleteConfirm) {
+                            CupertinoButton(
+                                onClick = { showDeleteConfirm = true },
+                                size = CupertinoButtonSize.Small,
+                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                            ) {
+                                CupertinoText(text = getString(R.string.del))
+                            }
+                        } else if (showDeleteConfirm) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                            ) {
+                                CupertinoButton(
+                                    onClick = {
+                                        scope.launch {
+                                            Core.sender.delete(senderId)
+                                            XToastUtils.success(getString(R.string.delete_sender_toast))
+                                            popToBack()
+                                        }
+                                    },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                                ) {
+                                    CupertinoText(text = getString(R.string.lab_yes))
+                                }
+                                CupertinoButton(
+                                    onClick = { showDeleteConfirm = false },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                                ) {
+                                    CupertinoText(text = getString(R.string.lab_no))
+                                }
+                            }
+                        } else {
+                            CupertinoButton(
+                                onClick = { popToBack() },
+                                size = CupertinoButtonSize.Small,
+                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                            ) {
+                                CupertinoText(text = getString(R.string.discard))
+                            }
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                val nameVal = name.trim()
+                                if (TextUtils.isEmpty(nameVal)) {
+                                    XToastUtils.error(getString(R.string.invalid_name))
+                                    return@CupertinoButton
+                                }
+                                val agentIDVal = agentID.trim()
+                                val appKeyVal = appKey.trim()
+                                val appSecretVal = appSecret.trim()
+                                val userIdsVal = userIds.trim()
+                                if (TextUtils.isEmpty(agentIDVal) || TextUtils.isEmpty(appKeyVal) ||
+                                    TextUtils.isEmpty(appSecretVal) || TextUtils.isEmpty(userIdsVal)) {
+                                    XToastUtils.error(getString(R.string.invalid_dingtalk_inner_robot))
+                                    return@CupertinoButton
+                                }
+                                val proxyTypeVal = proxyType
+                                if (proxyTypeVal != Proxy.Type.DIRECT &&
+                                    (TextUtils.isEmpty(proxyHost.trim()) || TextUtils.isEmpty(proxyPort.trim()))) {
+                                    XToastUtils.error(getString(R.string.invalid_host_or_port))
+                                    return@CupertinoButton
+                                }
+                                if (proxyAuthenticator &&
+                                    TextUtils.isEmpty(proxyUsername.trim()) &&
+                                    TextUtils.isEmpty(proxyPassword.trim())) {
+                                    XToastUtils.error(getString(R.string.invalid_username_or_password))
+                                    return@CupertinoButton
+                                }
+
+                                val newSetting = DingtalkInnerRobotSetting(
+                                    agentIDVal, appKeyVal, appSecretVal, userIdsVal, msgKey, titleTemplate.trim(),
+                                    proxyTypeVal, proxyHost.trim(), proxyPort.trim(),
+                                    proxyAuthenticator, proxyUsername.trim(), proxyPassword.trim(),
+                                )
+                                val status = if (isEnabled) 1 else 0
+                                val newSender = Sender(senderId, senderType, nameVal, Gson().toJson(newSetting), status)
+
+                                scope.launch {
+                                    if (isClone || senderId <= 0) {
+                                        Core.sender.insert(newSender)
+                                    } else {
+                                        Core.sender.update(newSender)
+                                    }
+                                    XToastUtils.success(getString(R.string.tipSaveSuccess))
+                                    popToBack()
+                                }
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.save))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                countDownSeconds = SettingUtils.requestTimeout
+                                val nameVal = name.trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
+                                val settingVo = DingtalkInnerRobotSetting(
+                                    agentID, appKey, appSecret, userIds, msgKey, titleTemplate,
+                                    proxyType, proxyHost, proxyPort,
+                                    proxyAuthenticator, proxyUsername, proxyPassword,
+                                )
+                                val msgInfo = MsgInfo(
+                                    "sms",
+                                    getString(R.string.test_phone_num),
+                                    String.format(getString(R.string.test_sender_sms), nameVal),
+                                    Date(),
+                                    getString(R.string.test_sim_info),
+                                )
+                                Thread {
+                                    try {
+                                        cn.ppps.forwarder.utils.sender.DingtalkInnerRobotUtils.sendMsg(settingVo, msgInfo)
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                        Log.e(TAG, "onClick error:$e")
+                                        LiveEventBus.get(EVENT_TOAST_ERROR, String::class.java).post(e.message.toString())
+                                    }
+                                    LiveEventBus.get(KEY_SENDER_TEST, String::class.java).post("finish")
+                                }.start()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                        ) {
+                            CupertinoText(text = if (countDownSeconds > 0) getString(R.string.seconds_n, countDownSeconds) else getString(R.string.test))
+                        }
                     }
-
-                    val status = if (binding!!.sbEnable.isChecked) 1 else 0
-                    val settingVo = checkSetting()
-                    if (isClone) senderId = 0
-                    val senderNew = Sender(senderId, senderType, name, Gson().toJson(settingVo), status)
-                    Log.d(TAG, senderNew.toString())
-
-                    viewModel.insertOrUpdate(senderNew)
-                    XToastUtils.success(R.string.tipSaveSuccess)
-                    popToBack()
-                    return
                 }
             }
-        } catch (e: Exception) {
-            XToastUtils.error(e.message.toString())
-            e.printStackTrace()
-            Log.e(TAG, "onClick error:$e")
         }
     }
 
-    private fun checkSetting(): DingtalkInnerRobotSetting {
-        val agentID = binding!!.etAgentID.text.toString().trim()
-        val appKey = binding!!.etAppKey.text.toString().trim()
-        val appSecret = binding!!.etAppSecret.text.toString().trim()
-        val userIds = binding!!.etUserIds.text.toString().trim()
-        if (TextUtils.isEmpty(agentID) || TextUtils.isEmpty(appKey) || TextUtils.isEmpty(appSecret) || TextUtils.isEmpty(userIds)) {
-            throw Exception(getString(R.string.invalid_dingtalk_inner_robot))
+    @Composable
+    private fun fieldRow(
+        label: String,
+        value: String,
+        onChange: (String) -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            CupertinoText(
+                text = label,
+                style = CupertinoTheme.typography.body,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
         }
-
-        val proxyType: Proxy.Type = when (binding!!.rgProxyType.checkedRadioButtonId) {
-            R.id.rb_proxyHttp -> Proxy.Type.HTTP
-            R.id.rb_proxySocks -> Proxy.Type.SOCKS
-            else -> Proxy.Type.DIRECT
-        }
-        val proxyHost = binding!!.etProxyHost.text.toString().trim()
-        val proxyPort = binding!!.etProxyPort.text.toString().trim()
-
-        if (proxyType != Proxy.Type.DIRECT && (TextUtils.isEmpty(proxyHost) || TextUtils.isEmpty(proxyPort))) {
-            throw Exception(getString(R.string.invalid_host_or_port))
-        }
-
-        val proxyAuthenticator = binding!!.sbProxyAuthenticator.isChecked
-        val proxyUsername = binding!!.etProxyUsername.text.toString().trim()
-        val proxyPassword = binding!!.etProxyPassword.text.toString().trim()
-        if (proxyAuthenticator && TextUtils.isEmpty(proxyUsername) && TextUtils.isEmpty(proxyPassword)) {
-            throw Exception(getString(R.string.invalid_username_or_password))
-        }
-
-        val msgKey = if (binding!!.rgMsgType.checkedRadioButtonId == R.id.rb_msg_type_markdown) "sampleMarkdown" else "sampleText"
-        val titleTemplate = binding!!.etTitleTemplate.text.toString().trim()
-
-        return DingtalkInnerRobotSetting(agentID, appKey, appSecret, userIds, msgKey, titleTemplate, proxyType, proxyHost, proxyPort, proxyAuthenticator, proxyUsername, proxyPassword)
     }
 
-    override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
-        super.onDestroyView()
+    @Composable
+    private fun selectableGroup(
+        label: String,
+        entries: List<Pair<String, String>>,
+        selected: String,
+        onSelect: (String) -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            CupertinoText(
+                text = label,
+                style = CupertinoTheme.typography.body,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                entries.forEach { (key, labelText) ->
+                    val isSelected = key == selected
+                    CupertinoButton(
+                        onClick = { onSelect(key) },
+                        size = CupertinoButtonSize.Small,
+                        colors = if (isSelected) {
+                            io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                        } else {
+                            io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                        },
+                    ) {
+                        CupertinoText(text = labelText)
+                    }
+                }
+            }
+        }
     }
-
 }
