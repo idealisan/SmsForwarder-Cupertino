@@ -15,54 +15,31 @@ data class LockScreenSetting(
     var checkAgain: Boolean = false, //是否再次校验
 ) : Serializable {
 
-    constructor(actionCheckId: Int, timeAfterOff: Int, timeAfterOn: Int, timeAfterLocked: Int, timeAfterUnlocked: Int, checkAgain: Boolean = false) : this() {
-        val duration = when (actionCheckId) {
-            R.id.rb_action_screen_on -> {
-                val durationStr = if (timeAfterOn > 0) String.format(getString(R.string.duration_minute), timeAfterOn.toString()) else ""
-                description = String.format(getString(R.string.time_after_screen_on_description), durationStr)
-                action = Intent.ACTION_SCREEN_ON
-                timeAfterOn
-            }
+    constructor(action: String, timeAfterOff: Int, timeAfterOn: Int, timeAfterLocked: Int, timeAfterUnlocked: Int, checkAgain: Boolean = false) : this() {
+        this.action = action
+        this.timeAfterScreenOff = timeAfterOff
+        this.timeAfterScreenOn = timeAfterOn
+        this.timeAfterScreenLocked = timeAfterLocked
+        this.timeAfterScreenUnlocked = timeAfterUnlocked
+        this.checkAgain = checkAgain
 
-            R.id.rb_action_screen_unlocked -> {
-                val durationStr = if (timeAfterUnlocked > 0) String.format(getString(R.string.duration_minute), timeAfterUnlocked.toString()) else ""
-                description = String.format(getString(R.string.time_after_screen_unlocked_description), durationStr)
-                action = Intent.ACTION_USER_PRESENT
-                timeAfterUnlocked
-            }
-
-            R.id.rb_action_screen_locked -> {
-                val durationStr = if (timeAfterLocked > 0) String.format(getString(R.string.duration_minute), timeAfterLocked.toString()) else ""
-                description = String.format(getString(R.string.time_after_screen_locked_description), durationStr)
-                action = Intent.ACTION_SCREEN_OFF + "_LOCKED"
-                timeAfterLocked
-            }
-
-            else -> {
-                val durationStr = if (timeAfterOff > 0) String.format(getString(R.string.duration_minute), timeAfterOff.toString()) else ""
-                description = String.format(getString(R.string.time_after_screen_off_description), durationStr)
-                action = Intent.ACTION_SCREEN_OFF
-                timeAfterOff
-            }
+        val duration = when (action) {
+            Intent.ACTION_SCREEN_ON -> timeAfterOn
+            Intent.ACTION_USER_PRESENT -> timeAfterUnlocked
+            Intent.ACTION_SCREEN_OFF + "_LOCKED" -> timeAfterLocked
+            else -> timeAfterOff
         }
 
-        timeAfterScreenOff = timeAfterOff
-        timeAfterScreenOn = timeAfterOn
-        timeAfterScreenLocked = timeAfterLocked
-        timeAfterScreenUnlocked = timeAfterUnlocked
-        this.checkAgain = checkAgain
+        val durationStr = if (duration > 0) String.format(getString(R.string.duration_minute), duration.toString()) else ""
+        description = when (action) {
+            Intent.ACTION_SCREEN_ON -> String.format(getString(R.string.time_after_screen_on_description), durationStr)
+            Intent.ACTION_USER_PRESENT -> String.format(getString(R.string.time_after_screen_unlocked_description), durationStr)
+            Intent.ACTION_SCREEN_OFF + "_LOCKED" -> String.format(getString(R.string.time_after_screen_locked_description), durationStr)
+            else -> String.format(getString(R.string.time_after_screen_off_description), durationStr)
+        }
+
         if (checkAgain && duration > 0) {
             description += ", " + getString(R.string.task_condition_check_again)
         }
     }
-
-    fun getActionCheckId(): Int {
-        return when (action) {
-            Intent.ACTION_SCREEN_ON -> R.id.rb_action_screen_on
-            Intent.ACTION_SCREEN_OFF -> R.id.rb_action_screen_off
-            Intent.ACTION_USER_PRESENT -> R.id.rb_action_screen_unlocked
-            else -> R.id.rb_action_screen_locked
-        }
-    }
-
 }
