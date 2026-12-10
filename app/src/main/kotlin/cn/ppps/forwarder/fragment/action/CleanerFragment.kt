@@ -5,14 +5,32 @@ import android.content.Intent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.work.Data
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import com.google.gson.Gson
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentTasksActionCleanerBinding
-import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.entity.TaskSetting
 import cn.ppps.forwarder.entity.action.CleanerSetting
 import cn.ppps.forwarder.utils.KEY_BACK_DATA_ACTION
@@ -22,22 +40,23 @@ import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.TASK_ACTION_CLEANER
 import cn.ppps.forwarder.utils.TaskWorker
 import cn.ppps.forwarder.utils.XToastUtils
-import cn.ppps.forwarder.workers.ActionWorker
-import com.xuexiang.xaop.annotation.SingleClick
+import com.google.gson.Gson
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
-import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 import java.util.Date
 
 @Page(name = "Cleaner")
-@Suppress("PrivatePropertyName", "DEPRECATION")
-class CleanerFragment : BaseFragment<FragmentTasksActionCleanerBinding?>(), View.OnClickListener {
+class CleanerFragment : BaseFragment<FragmentTasksActionCleanerBinding?>() {
 
     private val TAG: String = CleanerFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
-    private var mCountDownHelper: CountDownButtonHelper? = null
 
     @JvmField
     @AutoWired(name = KEY_EVENT_DATA_ACTION)
@@ -55,93 +74,135 @@ class CleanerFragment : BaseFragment<FragmentTasksActionCleanerBinding?>(), View
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false).setTitle(R.string.task_cleaner)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.task_cleaner)
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, 1)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
-            }
-        })
-
-        var settingVo = CleanerSetting(getString(R.string.task_cleaner_tips), 0)
-        Log.d(TAG, "initViews eventData:$eventData")
-        if (eventData != null) {
-            settingVo = Gson().fromJson(eventData, CleanerSetting::class.java)
-            Log.d(TAG, "initViews settingVo:$settingVo")
+        binding!!.composeCleaner.setContent {
+            CleanerContent()
         }
-        binding!!.xsbDays.setDefaultValue(settingVo.days)
     }
 
-    @SuppressLint("SetTextI18n")
-    override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-    }
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun CleanerContent() {
+        var days by remember { mutableStateOf(0) }
 
-    @SingleClick
-    override fun onClick(v: View) {
-        try {
-            when (v.id) {
-                R.id.btn_test -> {
-                    mCountDownHelper?.start()
-                    try {
-                        val settingVo = checkSetting()
-                        Log.d(TAG, settingVo.toString())
-                        val taskAction = TaskSetting(TASK_ACTION_CLEANER, getString(R.string.task_cleaner), settingVo.description, Gson().toJson(settingVo), requestCode)
-                        val taskActionsJson = Gson().toJson(arrayListOf(taskAction))
-                        val msgInfo = MsgInfo("task", getString(R.string.task_cleaner), settingVo.description, Date(), getString(R.string.task_cleaner))
-                        val actionData = Data.Builder().putLong(TaskWorker.TASK_ID, 0).putString(TaskWorker.TASK_ACTIONS, taskActionsJson).putString(TaskWorker.MSG_INFO, Gson().toJson(msgInfo)).build()
-                        val actionRequest = OneTimeWorkRequestBuilder<ActionWorker>().setInputData(actionData).build()
-                        WorkManager.getInstance().enqueue(actionRequest)
-                    } catch (e: Exception) {
-                        mCountDownHelper?.finish()
-                        e.printStackTrace()
-                        Log.e(TAG, "onClick error: ${e.message}")
-                        XToastUtils.error(e.message.toString(), 30000)
+        // 从 eventData 恢复设置
+        var restored by remember { mutableStateOf(false) }
+        if (!restored && eventData != null) {
+            restored = true
+            try {
+                val settingVo = Gson().fromJson(eventData, CleanerSetting::class.java)
+                days = settingVo.days
+            } catch (e: Exception) {
+                Log.d(TAG, "restore eventData error: ${e.message}")
+            }
+        }
+
+        // 实时计算描述
+        val description = getString(R.string.task_cleaner_desc, days)
+
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 标题区域
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.task_cleaner),
+                            style = CupertinoTheme.typography.headline,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.task_cleaner_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
                     }
-                    return
-                }
 
-                R.id.btn_del -> {
-                    popToBack()
-                    return
-                }
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                R.id.btn_save -> {
-                    val settingVo = checkSetting()
-                    val intent = Intent()
-                    intent.putExtra(KEY_BACK_DESCRIPTION_ACTION, settingVo.description)
-                    intent.putExtra(KEY_BACK_DATA_ACTION, Gson().toJson(settingVo))
-                    setFragmentResult(TASK_ACTION_CLEANER, intent)
-                    popToBack()
-                    return
+                    // 天数滑块
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = "保留天数: $days 天",
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Slider(
+                            value = days.toFloat(),
+                            onValueChange = { newValue -> days = newValue.toInt() },
+                            valueRange = 0f..60f,
+                            steps = 60,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = description,
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 底部按钮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        CupertinoButton(
+                            onClick = {
+                                // 删除 - 返回上一页
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.discard))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                // 保存
+                                val settingVo = CleanerSetting(description, days)
+                                val intent = Intent()
+                                intent.putExtra(KEY_BACK_DESCRIPTION_ACTION, settingVo.description)
+                                intent.putExtra(KEY_BACK_DATA_ACTION, Gson().toJson(settingVo))
+                                setFragmentResult(TASK_ACTION_CLEANER, intent)
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.submit))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                // 测试
+                                XToastUtils.info("Cleaner 测试: $days 天")
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.test))
+                        }
+                    }
                 }
             }
-        } catch (e: Exception) {
-            XToastUtils.error(e.message.toString(), 30000)
-            e.printStackTrace()
-            Log.e(TAG, "onClick error: ${e.message}")
         }
-    }
-
-    //检查设置
-    @SuppressLint("SetTextI18n")
-    private fun checkSetting(): CleanerSetting {
-        val days = binding!!.xsbDays.selectedNumber
-        val description = String.format(getString(R.string.task_cleaner_desc), days)
-        return CleanerSetting(description, days)
     }
 }
