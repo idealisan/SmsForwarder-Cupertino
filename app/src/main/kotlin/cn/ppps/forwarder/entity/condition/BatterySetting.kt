@@ -13,11 +13,26 @@ data class BatterySetting(
     var keepReminding: Boolean = false, //持续提醒
 ) : Serializable {
 
-    fun getStatusCheckId(): Int {
-        return when (status) {
-            BatteryManager.BATTERY_STATUS_CHARGING -> R.id.rb_battery_charging
-            BatteryManager.BATTERY_STATUS_DISCHARGING -> R.id.rb_battery_discharging
-            else -> R.id.rb_battery_charging
+    constructor(status: Int, levelMin: Int, levelMax: Int, keepReminding: Boolean) : this() {
+        this.status = status
+        this.levelMin = levelMin
+        this.levelMax = levelMax
+        this.keepReminding = keepReminding
+        description = when (status) {
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> {
+                if (keepReminding) {
+                    String.format(getString(R.string.battery_discharged_below), levelMin)
+                } else {
+                    String.format(getString(R.string.battery_discharged_to), levelMin)
+                }
+            }
+            else -> {
+                if (keepReminding) {
+                    String.format(getString(R.string.battery_charged_above), levelMax)
+                } else {
+                    String.format(getString(R.string.battery_charged_to), levelMax)
+                }
+            }
         }
     }
 
@@ -44,6 +59,5 @@ data class BatterySetting(
         }
 
         return ""
-
     }
 }
