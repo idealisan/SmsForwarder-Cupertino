@@ -6,46 +6,60 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.Observer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import cn.ppps.forwarder.App
+import cn.ppps.forwarder.R
+import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.databinding.FragmentAppListBinding
+import cn.ppps.forwarder.utils.AppUtils
+import cn.ppps.forwarder.utils.EVENT_LOAD_APP_LIST
+import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.XToastUtils
+import cn.ppps.forwarder.workers.LoadAppListWorker
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.XXPermissions
 import com.hjq.permissions.permission.PermissionLists
 import com.hjq.permissions.permission.base.IPermission
-import cn.ppps.forwarder.App
-import cn.ppps.forwarder.R
-import cn.ppps.forwarder.adapter.AppListAdapter
-import cn.ppps.forwarder.core.BaseFragment
-import cn.ppps.forwarder.databinding.FragmentAppListBinding
-import cn.ppps.forwarder.utils.AppInfo
-import cn.ppps.forwarder.utils.EVENT_LOAD_APP_LIST
-import cn.ppps.forwarder.utils.Log
-import cn.ppps.forwarder.utils.XToastUtils
-import cn.ppps.forwarder.workers.LoadAppListWorker
 import com.jeremyliao.liveeventbus.LiveEventBus
-import com.scwang.smartrefresh.layout.api.RefreshLayout
-import com.scwang.smartrefresh.layout.listener.OnRefreshLoadMoreListener
-import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
-import com.xuexiang.xui.XUI
-import com.xuexiang.xui.utils.DensityUtils
-import com.xuexiang.xui.utils.ThemeUtils
-import com.xuexiang.xui.utils.WidgetUtils
+import com.xuexiang.xpage.core.PageOption
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xutil.resource.ResUtils.getStringArray
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 
-@Suppress("PrivatePropertyName", "DEPRECATION")
 @Page(name = "应用列表")
 class AppListFragment : BaseFragment<FragmentAppListBinding?>() {
 
     private val TAG: String = AppListFragment::class.java.simpleName
-    private var appListAdapter: AppListAdapter? = null
-    private val appListObserver = Observer { it: String ->
-        Log.d(TAG, "EVENT_LOAD_APP_LIST: $it")
-        appListAdapter?.refresh(getAppsList(false))
-    }
     private var currentType: String = "user"
+    private var appList by mutableStateOf(emptyList<String>())
 
     override fun viewBindingInflate(
         inflater: LayoutInflater,
@@ -54,100 +68,178 @@ class AppListFragment : BaseFragment<FragmentAppListBinding?>() {
         return FragmentAppListBinding.inflate(inflater, container, false)
     }
 
-    override fun initTitle(): TitleBar {
+    override fun initTitle(): TitleBar? {
         val titleBar = super.initTitle()!!.setImmersive(false)
         titleBar.setTitle(R.string.menu_apps)
-        titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_refresh) {
-            @SingleClick
+        titleBar.addAction(object : com.xuexiang.xui.widget.actionbar.TitleBar.ImageAction(R.drawable.ic_refresh) {
             override fun performAction(view: View) {
-                binding!!.refreshLayout.autoRefresh()
+                refreshApps(true)
             }
         })
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        WidgetUtils.initRecyclerView(binding!!.recyclerView, DensityUtils.dp2px(5f), ThemeUtils.resolveColor(context, R.attr.xui_config_color_background))
-        binding!!.recyclerView.adapter = AppListAdapter(true).also { appListAdapter = it }
-
-        binding!!.tabBar.setTabTitles(getStringArray(R.array.app_type_option))
-        binding!!.tabBar.setOnTabClickListener { _, position ->
-            //XToastUtils.toast("点击了$title--$position")
-            currentType = when (position) {
-                1 -> "system"
-                else -> "user"
-            }
-            appListAdapter?.refresh(getAppsList(false))
-            binding!!.refreshLayout.finishRefresh()
-            binding!!.recyclerView.scrollToPosition(0)
+        binding!!.composeAppList.setContent {
+            AppListContent(
+                appList = appList,
+                currentType = currentType,
+                onRefresh = ::refreshApps,
+                onTypeChanged = { type ->
+                    currentType = type
+                    appList = (if (type == "system") App.SystemAppList else App.UserAppList).map { it.packageName }
+                },
+                onCopyPackage = { pkg ->
+                    val cm = requireContext().getSystemService(AppCompatActivity.CLIPBOARD_SERVICE) as ClipboardManager
+                    val mClipData = ClipData.newPlainText("pkgName", pkg)
+                    cm.setPrimaryClip(mClipData)
+                    XToastUtils.toast(getString(R.string.package_name_copied) + pkg, 2000)
+                },
+            )
         }
     }
 
-    override fun initListeners() {
-        binding!!.refreshLayout.setOnRefreshLoadMoreListener(object : OnRefreshLoadMoreListener {
-            override fun onLoadMore(refreshLayout: RefreshLayout) {
-                refreshLayout.layout.postDelayed({
-                    refreshLayout.finishLoadMore()
-                }, 1000)
-            }
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun AppListContent(
+        appList: List<String>,
+        currentType: String,
+        onRefresh: (Boolean) -> Unit,
+        onTypeChanged: (String) -> Unit,
+        onCopyPackage: (String) -> Unit,
+    ) {
+        val tabTitles = listOf("用户应用", "系统应用")
+        val selectedIndex by remember { mutableStateOf(if (currentType == "user") 0 else 1) }
 
-            override fun onRefresh(refreshLayout: RefreshLayout) {
-                appListAdapter?.refresh(getAppsList(true))
-                refreshLayout.layout.postDelayed({
-                    refreshLayout.finishRefresh()
-                }, 1000)
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Tab 切换
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            tabTitles.forEachIndexed { index, title ->
+                                val isSelected = selectedIndex == index
+                                CupertinoButton(
+                                    onClick = {
+                                        val type = if (index == 0) "user" else "system"
+                                        onTypeChanged(type)
+                                    },
+                                    enabled = !isSelected,
+                                    size = CupertinoButtonSize.Small,
+                                    colors = if (isSelected) {
+                                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                                    } else {
+                                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                    },
+                                ) {
+                                    CupertinoText(text = title)
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // 应用列表
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        items(
+                            items = appList,
+                            key = { it },
+                        ) { pkg ->
+                            AppItem(
+                                packageName = pkg,
+                                onCopy = { onCopyPackage(pkg) },
+                            )
+                        }
+                    }
+
+                    // 空状态
+                    if (appList.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 40.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            CupertinoText(
+                                text = "暂无应用",
+                                style = CupertinoTheme.typography.footnote,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                        }
+                    }
+                }
             }
-        })
-        appListAdapter?.setOnItemClickListener { _, item, _ ->
-            val cm = requireContext().getSystemService(AppCompatActivity.CLIPBOARD_SERVICE) as ClipboardManager
-            val mClipData = ClipData.newPlainText("pkgName", item?.packageName)
-            cm.setPrimaryClip(mClipData)
-            XToastUtils.toast(getString(R.string.package_name_copied) + item?.packageName, 2000)
+        }
+    }
+
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun AppItem(
+        packageName: String,
+        onCopy: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .background(
+                    color = CupertinoTheme.colorScheme.secondarySystemBackground,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                )
+                .clickable { onCopy() },
+        ) {
+            CupertinoText(
+                text = packageName,
+                style = CupertinoTheme.typography.body,
+                maxLines = 1,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            CupertinoButton(
+                onClick = { onCopy() },
+                size = CupertinoButtonSize.Small,
+                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+            ) {
+                CupertinoText(text = "复制")
+            }
         }
 
-        //设置刷新加载时禁止所有列表操作
-        binding!!.refreshLayout.setDisableContentWhenRefresh(true)
-        binding!!.refreshLayout.setDisableContentWhenLoading(true)
-        appListAdapter?.refresh(getAppsList(false))
-        binding!!.refreshLayout.finishRefresh()
-        //监听已安装App信息列表加载完成事件
-        LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java).observeStickyForever(appListObserver)
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .padding(horizontal = 12.dp)
+                .background(CupertinoTheme.colorScheme.separator),
+        )
     }
 
-    override fun onDestroyView() {
-        appListAdapter?.recycle()
-        super.onDestroyView()
-    }
-
-    private fun getAppsList(refresh: Boolean): MutableList<AppInfo> {
-        if (refresh || (currentType == "user" && App.UserAppList.isEmpty()) || (currentType == "system" && App.SystemAppList.isEmpty())) {
-            //检查读取应用列表权限是否获取
+    private fun refreshApps(force: Boolean) {
+        if (force || (currentType == "user" && App.UserAppList.isEmpty()) || (currentType == "system" && App.SystemAppList.isEmpty())) {
             XXPermissions.with(this)
                 .permission(PermissionLists.getGetInstalledAppsPermission())
                 .request(object : OnPermissionCallback {
                     override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                        val allGranted = deniedList.isEmpty()
-                        if (!allGranted) {
-                            // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                            val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
-                            if (doNotAskAgain) {
-                                XXPermissions.startPermissionActivity(XUI.getContext(), deniedList)
-                            }
+                        if (deniedList.isEmpty()) {
+                            XToastUtils.info(getString(R.string.loading_app_list))
+                            val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
+                            WorkManager.getInstance(requireContext()).enqueue(request)
+                        } else {
                             XToastUtils.error(R.string.tips_get_installed_apps)
-                            return
                         }
-                        // 处理权限请求成功的逻辑
-                        XToastUtils.info(getString(R.string.loading_app_list))
-                        val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
-                        WorkManager.getInstance(XUI.getContext()).enqueue(request)
                     }
                 })
         }
-
-        return if (currentType == "system") App.SystemAppList else App.UserAppList
+        appList = (if (currentType == "system") App.SystemAppList else App.UserAppList).map { it.packageName }
     }
-
 }
