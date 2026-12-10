@@ -1,11 +1,28 @@
 package cn.ppps.forwarder.fragment.condition
 
-import android.annotation.SuppressLint
 import android.content.Intent
+import android.os.BatteryManager
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import com.google.gson.Gson
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentTasksConditionChargeBinding
@@ -16,20 +33,23 @@ import cn.ppps.forwarder.utils.KEY_EVENT_DATA_CONDITION
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.TASK_CONDITION_CHARGE
 import cn.ppps.forwarder.utils.XToastUtils
-import com.xuexiang.xaop.annotation.SingleClick
+import com.google.gson.Gson
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.button.SmoothCheckBox
-import com.xuexiang.xui.widget.picker.XRangeSlider
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoSwitch
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 
 @Page(name = "Charge")
-@Suppress("PrivatePropertyName", "SameParameterValue")
-class ChargeFragment : BaseFragment<FragmentTasksConditionChargeBinding?>(), View.OnClickListener {
+class ChargeFragment : BaseFragment<FragmentTasksConditionChargeBinding?>() {
 
     private val TAG: String = ChargeFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
 
     @JvmField
     @AutoWired(name = KEY_EVENT_DATA_CONDITION)
@@ -47,188 +67,478 @@ class ChargeFragment : BaseFragment<FragmentTasksConditionChargeBinding?>(), Vie
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false).setTitle(R.string.task_charge)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.task_charge)
         return titleBar
     }
 
     override fun initViews() {
-        Log.d(TAG, "initViews eventData:$eventData")
-        if (eventData != null) {
-            val settingVo = Gson().fromJson(eventData, ChargeSetting::class.java)
-            Log.d(TAG, "initViews settingVo:$settingVo")
-            binding!!.tvDescription.text = settingVo.description
-            val statusIds = settingVo.getStatusCheckIds()
-            binding!!.cbBatteryCharging.isChecked = R.id.cb_battery_charging in statusIds
-            binding!!.cbBatteryDischarging.isChecked = R.id.cb_battery_discharging in statusIds
-            binding!!.cbBatteryNotCharging.isChecked = R.id.cb_battery_not_charging in statusIds
-            binding!!.cbBatteryFull.isChecked = R.id.cb_battery_full in statusIds
-            binding!!.cbBatteryUnknown.isChecked = R.id.cb_battery_unknown in statusIds
-            val pluggedIds = settingVo.getPluggedCheckIds()
-            binding!!.cbPluggedAc.isChecked = R.id.cb_plugged_ac in pluggedIds
-            binding!!.cbPluggedUsb.isChecked = R.id.cb_plugged_usb in pluggedIds
-            binding!!.cbPluggedWireless.isChecked = R.id.cb_plugged_wireless in pluggedIds
-            binding!!.cbPluggedUnlimited.isChecked = R.id.cb_plugged_unlimited in pluggedIds
-            val healthIds = settingVo.getHealthCheckIds()
-            binding!!.cbHealthUnlimited.isChecked = R.id.cb_health_unlimited in healthIds
-            binding!!.cbHealthGood.isChecked = R.id.cb_health_good in healthIds
-            binding!!.cbHealthOverheat.isChecked = R.id.cb_health_overheat in healthIds
-            binding!!.cbHealthCold.isChecked = R.id.cb_health_cold in healthIds
-            binding!!.cbHealthDead.isChecked = R.id.cb_health_dead in healthIds
-            binding!!.cbHealthOverVoltage.isChecked = R.id.cb_health_over_voltage in healthIds
-            binding!!.cbHealthUnspecifiedFailure.isChecked = R.id.cb_health_unspecified_failure in healthIds
-            binding!!.cbHealthUnknown.isChecked = R.id.cb_health_unknown in healthIds
-            val voltageLimited = settingVo.voltageMax > 0
-            binding!!.cbVoltageUnlimited.isChecked = !voltageLimited
-            binding!!.layoutVoltage.visibility = if (voltageLimited) View.VISIBLE else View.GONE
-            if (voltageLimited) {
-                binding!!.xrsVoltage.setStartingMinMax(settingVo.voltageMin, settingVo.voltageMax)
-            } else {
-                binding!!.xrsVoltage.setStartingMinMax(3000, 4500)
-            }
-            val temperatureLimited = settingVo.temperatureLimited
-            binding!!.cbTemperatureUnlimited.isChecked = !temperatureLimited
-            binding!!.layoutTemperature.visibility = if (temperatureLimited) View.VISIBLE else View.GONE
-            if (temperatureLimited) {
-                binding!!.xrsTemperature.setStartingMinMax(settingVo.temperatureMin, settingVo.temperatureMax)
-            } else {
-                binding!!.xrsTemperature.setStartingMinMax(0, 45)
-            }
-            if (settingVo.matchType == 1) {
-                binding!!.rbMatchAny.isChecked = true
-            } else {
-                binding!!.rbMatchAll.isChecked = true
-            }
-        } else {
-            // 新建任务的默认值（XML 的 android:checked 对 SmoothCheckBox 不一定生效）
-            binding!!.cbBatteryCharging.isChecked = true
-            binding!!.cbPluggedUnlimited.isChecked = true
-            binding!!.cbVoltageUnlimited.isChecked = true
-            binding!!.cbTemperatureUnlimited.isChecked = true
-            binding!!.cbHealthUnlimited.isChecked = true
-            binding!!.rbMatchAll.isChecked = true
-            binding!!.xrsVoltage.setStartingMinMax(3000, 4500)
-            binding!!.xrsTemperature.setStartingMinMax(0, 45)
+        binding!!.composeCharge.setContent {
+            ChargeContent()
         }
     }
 
-    @SuppressLint("SetTextI18n")
-    override fun initListeners() {
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        val listener = SmoothCheckBox.OnCheckedChangeListener { _, _ -> checkSetting(true) }
-        listOf(
-            binding!!.cbBatteryCharging, binding!!.cbBatteryDischarging,
-            binding!!.cbBatteryNotCharging, binding!!.cbBatteryFull, binding!!.cbBatteryUnknown,
-            binding!!.cbPluggedAc, binding!!.cbPluggedUsb,
-            binding!!.cbPluggedWireless, binding!!.cbPluggedUnlimited,
-            binding!!.cbHealthUnlimited, binding!!.cbHealthGood, binding!!.cbHealthOverheat,
-            binding!!.cbHealthCold, binding!!.cbHealthDead, binding!!.cbHealthOverVoltage,
-            binding!!.cbHealthUnspecifiedFailure, binding!!.cbHealthUnknown
-        ).forEach { cb -> cb.setOnCheckedChangeListener(listener) }
-        binding!!.cbVoltageUnlimited.setOnCheckedChangeListener { _, isChecked ->
-            binding!!.layoutVoltage.visibility = if (isChecked) View.GONE else View.VISIBLE
-            checkSetting(true)
-        }
-        binding!!.cbTemperatureUnlimited.setOnCheckedChangeListener { _, isChecked ->
-            binding!!.layoutTemperature.visibility = if (isChecked) View.GONE else View.VISIBLE
-            checkSetting(true)
-        }
-        val rangeSliderListener = object : XRangeSlider.OnRangeSliderListener {
-            override fun onMinChanged(slider: XRangeSlider, min: Int) {
-                checkSetting(true)
-            }
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun ChargeContent() {
+        // 电池状态多选
+        var statusCharging by remember { mutableStateOf(true) }
+        var statusDischarging by remember { mutableStateOf(false) }
+        var statusNotCharging by remember { mutableStateOf(false) }
+        var statusFull by remember { mutableStateOf(false) }
+        var statusUnknown by remember { mutableStateOf(false) }
 
-            override fun onMaxChanged(slider: XRangeSlider, max: Int) {
-                checkSetting(true)
-            }
-        }
-        binding!!.xrsVoltage.setOnRangeSliderListener(rangeSliderListener)
-        binding!!.xrsTemperature.setOnRangeSliderListener(rangeSliderListener)
-        binding!!.rgMatchType.setOnCheckedChangeListener { _, _ -> checkSetting(true) }
-    }
+        // 充电方式多选
+        var pluggedAc by remember { mutableStateOf(false) }
+        var pluggedUsb by remember { mutableStateOf(false) }
+        var pluggedWireless by remember { mutableStateOf(false) }
+        var pluggedUnlimited by remember { mutableStateOf(true) }
 
-    @SingleClick
-    override fun onClick(v: View) {
-        try {
-            when (v.id) {
-                R.id.btn_del -> {
-                    popToBack()
-                    return
+        // 健康度多选
+        var healthUnlimited by remember { mutableStateOf(true) }
+        var healthGood by remember { mutableStateOf(false) }
+        var healthOverheat by remember { mutableStateOf(false) }
+        var healthCold by remember { mutableStateOf(false) }
+        var healthDead by remember { mutableStateOf(false) }
+        var healthOverVoltage by remember { mutableStateOf(false) }
+        var healthUnspecifiedFailure by remember { mutableStateOf(false) }
+        var healthUnknown by remember { mutableStateOf(false) }
+
+        // 电压
+        var voltageUnlimited by remember { mutableStateOf(true) }
+        var voltageMin by remember { mutableStateOf(3000) }
+        var voltageMax by remember { mutableStateOf(4500) }
+
+        // 温度
+        var temperatureLimited by remember { mutableStateOf(false) }
+        var temperatureMin by remember { mutableStateOf(0) }
+        var temperatureMax by remember { mutableStateOf(45) }
+
+        // 匹配方式
+        var matchAny by remember { mutableStateOf(false) }
+
+        // 从 eventData 恢复设置
+        var restored by remember { mutableStateOf(false) }
+        if (!restored && eventData != null) {
+            restored = true
+            try {
+                val settingVo = Gson().fromJson(eventData, ChargeSetting::class.java)
+                val statusList = settingVo.statusList
+                statusCharging = BatteryManager.BATTERY_STATUS_CHARGING in statusList
+                statusDischarging = BatteryManager.BATTERY_STATUS_DISCHARGING in statusList
+                statusNotCharging = BatteryManager.BATTERY_STATUS_NOT_CHARGING in statusList
+                statusFull = BatteryManager.BATTERY_STATUS_FULL in statusList
+                statusUnknown = BatteryManager.BATTERY_STATUS_UNKNOWN in statusList
+
+                val pluggedList = settingVo.pluggedList
+                pluggedUnlimited = pluggedList.isEmpty()
+                pluggedAc = BatteryManager.BATTERY_PLUGGED_AC in pluggedList
+                pluggedUsb = BatteryManager.BATTERY_PLUGGED_USB in pluggedList
+                pluggedWireless = BatteryManager.BATTERY_PLUGGED_WIRELESS in pluggedList
+
+                val healthList = settingVo.healthList
+                healthUnlimited = healthList.isEmpty()
+                healthGood = BatteryManager.BATTERY_HEALTH_GOOD in healthList
+                healthOverheat = BatteryManager.BATTERY_HEALTH_OVERHEAT in healthList
+                healthCold = BatteryManager.BATTERY_HEALTH_COLD in healthList
+                healthDead = BatteryManager.BATTERY_HEALTH_DEAD in healthList
+                healthOverVoltage = BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE in healthList
+                healthUnspecifiedFailure = BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE in healthList
+                healthUnknown = BatteryManager.BATTERY_HEALTH_UNKNOWN in healthList
+
+                voltageUnlimited = settingVo.voltageMax <= 0
+                if (!voltageUnlimited) {
+                    voltageMin = settingVo.voltageMin
+                    voltageMax = settingVo.voltageMax
                 }
-                R.id.btn_save -> {
-                    val settingVo = checkSetting()
-                    val intent = Intent()
-                    intent.putExtra(KEY_BACK_DESCRIPTION_CONDITION, settingVo.description)
-                    intent.putExtra(KEY_BACK_DATA_CONDITION, Gson().toJson(settingVo))
-                    setFragmentResult(TASK_CONDITION_CHARGE, intent)
-                    popToBack()
-                    return
+                temperatureLimited = settingVo.temperatureLimited
+                temperatureMin = settingVo.temperatureMin
+                temperatureMax = settingVo.temperatureMax
+                matchAny = settingVo.matchType == 1
+            } catch (e: Exception) {
+                Log.d(TAG, "restore eventData error: ${e.message}")
+            }
+        }
+
+        // 辅助：获取选中的状态列表
+        val statusList = mutableListOf<Int>()
+        if (statusCharging) statusList.add(BatteryManager.BATTERY_STATUS_CHARGING)
+        if (statusDischarging) statusList.add(BatteryManager.BATTERY_STATUS_DISCHARGING)
+        if (statusNotCharging) statusList.add(BatteryManager.BATTERY_STATUS_NOT_CHARGING)
+        if (statusFull) statusList.add(BatteryManager.BATTERY_STATUS_FULL)
+        if (statusUnknown) statusList.add(BatteryManager.BATTERY_STATUS_UNKNOWN)
+
+        val pluggedList = mutableListOf<Int>()
+        if (!pluggedUnlimited) {
+            if (pluggedAc) pluggedList.add(BatteryManager.BATTERY_PLUGGED_AC)
+            if (pluggedUsb) pluggedList.add(BatteryManager.BATTERY_PLUGGED_USB)
+            if (pluggedWireless) pluggedList.add(BatteryManager.BATTERY_PLUGGED_WIRELESS)
+        }
+
+        val healthList = mutableListOf<Int>()
+        if (!healthUnlimited) {
+            if (healthGood) healthList.add(BatteryManager.BATTERY_HEALTH_GOOD)
+            if (healthOverheat) healthList.add(BatteryManager.BATTERY_HEALTH_OVERHEAT)
+            if (healthCold) healthList.add(BatteryManager.BATTERY_HEALTH_COLD)
+            if (healthDead) healthList.add(BatteryManager.BATTERY_HEALTH_DEAD)
+            if (healthOverVoltage) healthList.add(BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE)
+            if (healthUnspecifiedFailure) healthList.add(BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE)
+            if (healthUnknown) healthList.add(BatteryManager.BATTERY_HEALTH_UNKNOWN)
+        }
+
+        val matchType = if (matchAny) 1 else 0
+
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 标题区域
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.task_charge),
+                            style = CupertinoTheme.typography.headline,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.task_charge_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 电池状态
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.battery_status_title),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        statusRow(R.string.battery_charging, statusCharging) { statusCharging = it }
+                        statusRow(R.string.battery_discharging, statusDischarging) { statusDischarging = it }
+                        statusRow(R.string.battery_not_charging, statusNotCharging) { statusNotCharging = it }
+                        statusRow(R.string.battery_full, statusFull) { statusFull = it }
+                        statusRow(R.string.battery_unknown, statusUnknown) { statusUnknown = it }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 充电方式
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.battery_plugged_title),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        // unlimited 优先
+                        pluggedRow(R.string.battery_unlimited, pluggedUnlimited) {
+                            pluggedUnlimited = it
+                            if (it) { pluggedAc = false; pluggedUsb = false; pluggedWireless = false }
+                        }
+                        pluggedRow(R.string.battery_ac, pluggedAc) { pluggedAc = it; if (it) pluggedUnlimited = false }
+                        pluggedRow(R.string.battery_usb, pluggedUsb) { pluggedUsb = it; if (it) pluggedUnlimited = false }
+                        pluggedRow(R.string.battery_wireless, pluggedWireless) { pluggedWireless = it; if (it) pluggedUnlimited = false }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 电压
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CupertinoSwitch(
+                                checked = voltageUnlimited,
+                                onCheckedChange = { voltageUnlimited = it },
+                            )
+                            CupertinoText(
+                                text = getString(R.string.battery_unlimited),
+                                style = CupertinoTheme.typography.body,
+                            )
+                        }
+                        if (!voltageUnlimited) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            CupertinoText(
+                                text = "电压范围: ${voltageMin}mV ~ ${voltageMax}mV",
+                                style = CupertinoTheme.typography.body,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Slider(
+                                value = voltageMin.toFloat(),
+                                onValueChange = { voltageMin = it.toInt().coerceIn(2000, voltageMax) },
+                                valueRange = 2000f..6000f,
+                                steps = 40,
+                            )
+                            Slider(
+                                value = voltageMax.toFloat(),
+                                onValueChange = { voltageMax = it.toInt().coerceIn(voltageMin, 6000) },
+                                valueRange = 2000f..6000f,
+                                steps = 40,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 温度
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CupertinoSwitch(
+                                checked = temperatureLimited,
+                                onCheckedChange = { temperatureLimited = it },
+                            )
+                            CupertinoText(
+                                text = getString(R.string.battery_temperature_title),
+                                style = CupertinoTheme.typography.body,
+                            )
+                        }
+                        if (temperatureLimited) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            CupertinoText(
+                                text = "温度范围: ${temperatureMin}℃ ~ ${temperatureMax}℃",
+                                style = CupertinoTheme.typography.body,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Slider(
+                                value = temperatureMin.toFloat(),
+                                onValueChange = { temperatureMin = it.toInt().coerceIn(-20, temperatureMax) },
+                                valueRange = -20f..80f,
+                                steps = 100,
+                            )
+                            Slider(
+                                value = temperatureMax.toFloat(),
+                                onValueChange = { temperatureMax = it.toInt().coerceIn(temperatureMin, 80) },
+                                valueRange = -20f..80f,
+                                steps = 100,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 健康度
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.battery_health_title),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        healthRow(R.string.battery_unlimited, healthUnlimited) {
+                            healthUnlimited = it
+                            if (it) { healthGood = false; healthOverheat = false; healthCold = false; healthDead = false; healthOverVoltage = false; healthUnspecifiedFailure = false; healthUnknown = false }
+                        }
+                        healthRow(R.string.battery_good, healthGood) { healthGood = it; if (it) healthUnlimited = false }
+                        healthRow(R.string.battery_overheat, healthOverheat) { healthOverheat = it; if (it) healthUnlimited = false }
+                        healthRow(R.string.battery_cold, healthCold) { healthCold = it; if (it) healthUnlimited = false }
+                        healthRow(R.string.battery_dead, healthDead) { healthDead = it; if (it) healthUnlimited = false }
+                        healthRow(R.string.battery_over_voltage, healthOverVoltage) { healthOverVoltage = it; if (it) healthUnlimited = false }
+                        healthRow(R.string.battery_unspecified_failure, healthUnspecifiedFailure) { healthUnspecifiedFailure = it; if (it) healthUnlimited = false }
+                        healthRow(R.string.battery_unknown, healthUnknown) { healthUnknown = it; if (it) healthUnlimited = false }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 匹配方式
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.condition_match_type_title),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        ) {
+                            CupertinoButton(
+                                onClick = { matchAny = false },
+                                size = CupertinoButtonSize.Small,
+                                colors = if (matchAny) {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                } else {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                                },
+                            ) {
+                                CupertinoText(text = getString(R.string.condition_match_all))
+                            }
+                            CupertinoButton(
+                                onClick = { matchAny = true },
+                                size = CupertinoButtonSize.Small,
+                                colors = if (matchAny) {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                                } else {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                },
+                            ) {
+                                CupertinoText(text = getString(R.string.condition_match_any))
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 构造设置并获取描述
+                    val settingVo = ChargeSetting(
+                        statusList = statusList,
+                        pluggedList = pluggedList,
+                        healthList = healthList,
+                        voltageMin = if (voltageUnlimited) 0 else voltageMin,
+                        voltageMax = if (voltageUnlimited) 0 else voltageMax,
+                        temperatureLimited = temperatureLimited,
+                        temperatureMin = temperatureMin,
+                        temperatureMax = temperatureMax,
+                        matchType = matchType,
+                    )
+
+                    // 描述
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = settingVo.description,
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 底部按钮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        CupertinoButton(
+                            onClick = {
+                                // 删除 - 返回上一页
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.discard))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                // 保存：至少选一个状态
+                                if (statusList.isEmpty()) {
+                                    XToastUtils.error(getString(R.string.battery_status_required))
+                                    return@CupertinoButton
+                                }
+                                val intent = Intent()
+                                intent.putExtra(KEY_BACK_DESCRIPTION_CONDITION, settingVo.description)
+                                intent.putExtra(KEY_BACK_DATA_CONDITION, Gson().toJson(settingVo))
+                                setFragmentResult(TASK_CONDITION_CHARGE, intent)
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.submit))
+                        }
+                    }
                 }
             }
-        } catch (e: Exception) {
-            XToastUtils.error(e.message.toString(), 30000)
-            e.printStackTrace()
-            Log.e(TAG, "onClick error:$e")
         }
     }
 
-    private fun checkSetting(updateView: Boolean = false): ChargeSetting {
-        val statusCheckIds = mutableListOf<Int>()
-        if (binding!!.cbBatteryCharging.isChecked) statusCheckIds.add(R.id.cb_battery_charging)
-        if (binding!!.cbBatteryDischarging.isChecked) statusCheckIds.add(R.id.cb_battery_discharging)
-        if (binding!!.cbBatteryNotCharging.isChecked) statusCheckIds.add(R.id.cb_battery_not_charging)
-        if (binding!!.cbBatteryFull.isChecked) statusCheckIds.add(R.id.cb_battery_full)
-        if (binding!!.cbBatteryUnknown.isChecked) statusCheckIds.add(R.id.cb_battery_unknown)
-
-        if (!updateView && statusCheckIds.isEmpty()) {
-            throw Exception(getString(R.string.battery_status_required))
+    // 状态复选框行
+    @Composable
+    private fun statusRow(strRes: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            CupertinoButton(
+                onClick = { onChange(!checked) },
+                size = CupertinoButtonSize.Small,
+                colors = if (checked) {
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                } else {
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                },
+            ) {
+                CupertinoText(text = getString(strRes))
+            }
         }
+    }
 
-        val pluggedCheckIds = mutableListOf<Int>()
-        if (binding!!.cbPluggedAc.isChecked) pluggedCheckIds.add(R.id.cb_plugged_ac)
-        if (binding!!.cbPluggedUsb.isChecked) pluggedCheckIds.add(R.id.cb_plugged_usb)
-        if (binding!!.cbPluggedWireless.isChecked) pluggedCheckIds.add(R.id.cb_plugged_wireless)
-        if (binding!!.cbPluggedUnlimited.isChecked) pluggedCheckIds.add(R.id.cb_plugged_unlimited)
-
-        val healthCheckIds = mutableListOf<Int>()
-        if (binding!!.cbHealthUnlimited.isChecked) healthCheckIds.add(R.id.cb_health_unlimited)
-        if (binding!!.cbHealthGood.isChecked) healthCheckIds.add(R.id.cb_health_good)
-        if (binding!!.cbHealthOverheat.isChecked) healthCheckIds.add(R.id.cb_health_overheat)
-        if (binding!!.cbHealthCold.isChecked) healthCheckIds.add(R.id.cb_health_cold)
-        if (binding!!.cbHealthDead.isChecked) healthCheckIds.add(R.id.cb_health_dead)
-        if (binding!!.cbHealthOverVoltage.isChecked) healthCheckIds.add(R.id.cb_health_over_voltage)
-        if (binding!!.cbHealthUnspecifiedFailure.isChecked) healthCheckIds.add(R.id.cb_health_unspecified_failure)
-        if (binding!!.cbHealthUnknown.isChecked) healthCheckIds.add(R.id.cb_health_unknown)
-
-        var voltageMin = 0
-        var voltageMax = 0
-        if (!binding!!.cbVoltageUnlimited.isChecked) {
-            voltageMin = binding!!.xrsVoltage.selectedMin
-            voltageMax = binding!!.xrsVoltage.selectedMax
+    // 充电方式复选框行
+    @Composable
+    private fun pluggedRow(strRes: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            CupertinoButton(
+                onClick = { onChange(!checked) },
+                size = CupertinoButtonSize.Small,
+                colors = if (checked) {
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                } else {
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                },
+            ) {
+                CupertinoText(text = getString(strRes))
+            }
         }
+    }
 
-        val temperatureLimited = !binding!!.cbTemperatureUnlimited.isChecked
-        var temperatureMin = 0
-        var temperatureMax = 0
-        if (temperatureLimited) {
-            temperatureMin = binding!!.xrsTemperature.selectedMin
-            temperatureMax = binding!!.xrsTemperature.selectedMax
+    // 健康度复选框行
+    @Composable
+    private fun healthRow(strRes: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            CupertinoButton(
+                onClick = { onChange(!checked) },
+                size = CupertinoButtonSize.Small,
+                colors = if (checked) {
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                } else {
+                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                },
+            ) {
+                CupertinoText(text = getString(strRes))
+            }
         }
-
-        val matchType = if (binding!!.rbMatchAny.isChecked) 1 else 0
-
-        val settingVo = ChargeSetting(
-            statusCheckIds = statusCheckIds,
-            pluggedCheckIds = pluggedCheckIds,
-            healthCheckIds = healthCheckIds,
-            voltageMin = voltageMin,
-            voltageMax = voltageMax,
-            temperatureLimited = temperatureLimited,
-            temperatureMin = temperatureMin,
-            temperatureMax = temperatureMax,
-            matchType = matchType,
-        )
-        if (updateView) binding!!.tvDescription.text = settingVo.description
-        return settingVo
     }
 }

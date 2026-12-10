@@ -12,7 +12,7 @@ data class ChargeSetting(
     var healthList: List<Int> = emptyList(),  // 多选健康度列表，空=不限
     var voltageMin: Int = 0,  // 最低电压（mV），0=不限
     var voltageMax: Int = 0,  // 最高电压（mV），0=不限
-    var temperatureLimited: Boolean = false,  // 是否启用温度条件（温度可为0/负值，需显式标记）
+    var temperatureLimited: Boolean = false,  // 是否启用温度条件
     var temperatureMin: Int = 0,  // 最低温度（℃）
     var temperatureMax: Int = 0,  // 最高温度（℃）
     var matchType: Int = 0,  // 条件组合方式：0=全部满足(AND)，1=任一满足(OR)
@@ -22,54 +22,19 @@ data class ChargeSetting(
 ) : Serializable {
 
     constructor(
-        statusCheckIds: List<Int>,
-        pluggedCheckIds: List<Int>,
-        healthCheckIds: List<Int> = emptyList(),
-        voltageMin: Int = 0,
-        voltageMax: Int = 0,
-        temperatureLimited: Boolean = false,
-        temperatureMin: Int = 0,
-        temperatureMax: Int = 0,
-        matchType: Int = 0,
+        statusList: List<Int>,
+        pluggedList: List<Int>,
+        healthList: List<Int>,
+        voltageMin: Int,
+        voltageMax: Int,
+        temperatureLimited: Boolean,
+        temperatureMin: Int,
+        temperatureMax: Int,
+        matchType: Int,
     ) : this() {
-        statusList = statusCheckIds.mapNotNull { id ->
-            when (id) {
-                R.id.cb_battery_charging -> BatteryManager.BATTERY_STATUS_CHARGING
-                R.id.cb_battery_discharging -> BatteryManager.BATTERY_STATUS_DISCHARGING
-                R.id.cb_battery_not_charging -> BatteryManager.BATTERY_STATUS_NOT_CHARGING
-                R.id.cb_battery_full -> BatteryManager.BATTERY_STATUS_FULL
-                R.id.cb_battery_unknown -> BatteryManager.BATTERY_STATUS_UNKNOWN
-                else -> null
-            }
-        }
-        pluggedList = if (pluggedCheckIds.contains(R.id.cb_plugged_unlimited)) {
-            emptyList() // 不限 = 任意充电方式
-        } else {
-            pluggedCheckIds.mapNotNull { id ->
-                when (id) {
-                    R.id.cb_plugged_ac -> BatteryManager.BATTERY_PLUGGED_AC
-                    R.id.cb_plugged_usb -> BatteryManager.BATTERY_PLUGGED_USB
-                    R.id.cb_plugged_wireless -> BatteryManager.BATTERY_PLUGGED_WIRELESS
-                    else -> null
-                }
-            }
-        }
-        healthList = if (healthCheckIds.contains(R.id.cb_health_unlimited)) {
-            emptyList() // 不限 = 任意健康度
-        } else {
-            healthCheckIds.mapNotNull { id ->
-                when (id) {
-                    R.id.cb_health_good -> BatteryManager.BATTERY_HEALTH_GOOD
-                    R.id.cb_health_overheat -> BatteryManager.BATTERY_HEALTH_OVERHEAT
-                    R.id.cb_health_cold -> BatteryManager.BATTERY_HEALTH_COLD
-                    R.id.cb_health_dead -> BatteryManager.BATTERY_HEALTH_DEAD
-                    R.id.cb_health_over_voltage -> BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE
-                    R.id.cb_health_unspecified_failure -> BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE
-                    R.id.cb_health_unknown -> BatteryManager.BATTERY_HEALTH_UNKNOWN
-                    else -> null
-                }
-            }
-        }
+        this.statusList = statusList
+        this.pluggedList = pluggedList
+        this.healthList = healthList
         this.voltageMin = voltageMin
         this.voltageMax = voltageMax
         this.temperatureLimited = temperatureLimited
@@ -92,25 +57,6 @@ data class ChargeSetting(
     // 电压条件是否启用（voltageMax > 0 视为已设置范围）
     private fun isVoltageLimited(): Boolean = voltageMax > 0
 
-    /**
-     * 判断当前电池状态是否满足条件
-     * matchType = 0：所有已设置（非不限）的条件组都满足才为 true
-     * matchType = 1：任一已设置的条件组满足即为 true（全部不限时恒为 true）
-     */
-    fun isMatch(status: Int, plugged: Int, voltage: Int, health: Int, temperature: Int): Boolean {
-        val results = mutableListOf<Boolean>()
-        val effectiveStatusList = getEffectiveStatusList()
-        if (effectiveStatusList.isNotEmpty()) results.add(status in effectiveStatusList)
-        val effectivePluggedList = getEffectivePluggedList()
-        if (effectivePluggedList.isNotEmpty()) results.add(plugged in effectivePluggedList)
-        if (isVoltageLimited()) results.add(voltage in voltageMin..voltageMax)
-        if (healthList.isNotEmpty()) results.add(health in healthList)
-        if (temperatureLimited) results.add(temperature in temperatureMin..temperatureMax)
-
-        if (results.isEmpty()) return true // 全部不限
-        return if (matchType == 1) results.any { it } else results.all { it }
-    }
-
     private fun buildDescription(): String {
         val statusStr = getEffectiveStatusList().joinToString("/") { getStatusStr(it) }
         val effectivePlugged = getEffectivePluggedList()
@@ -129,6 +75,23 @@ data class ChargeSetting(
                String.format(getString(R.string.battery_temperature), temperatureStr) + ", " +
                String.format(getString(R.string.battery_health), healthStr) + ", " +
                matchTypeStr
+    }
+
+    /**
+     * 判断当前电池状态是否满足条件
+     */
+    fun isMatch(status: Int, plugged: Int, voltage: Int, health: Int, temperature: Int): Boolean {
+        val results = mutableListOf<Boolean>()
+        val effectiveStatusList = getEffectiveStatusList()
+        if (effectiveStatusList.isNotEmpty()) results.add(status in effectiveStatusList)
+        val effectivePluggedList = getEffectivePluggedList()
+        if (effectivePluggedList.isNotEmpty()) results.add(plugged in effectivePluggedList)
+        if (isVoltageLimited()) results.add(voltage in voltageMin..voltageMax)
+        if (healthList.isNotEmpty()) results.add(health in healthList)
+        if (temperatureLimited) results.add(temperature in temperatureMin..temperatureMax)
+
+        if (results.isEmpty()) return true // 全部不限
+        return if (matchType == 1) results.any { it } else results.all { it }
     }
 
     private fun getStatusStr(s: Int): String = when (s) {
@@ -154,46 +117,6 @@ data class ChargeSetting(
         BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> getString(R.string.battery_over_voltage)
         BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> getString(R.string.battery_unspecified_failure)
         else -> getString(R.string.battery_unknown)
-    }
-
-    fun getStatusCheckIds(): List<Int> = getEffectiveStatusList().mapNotNull { s ->
-        when (s) {
-            BatteryManager.BATTERY_STATUS_CHARGING -> R.id.cb_battery_charging
-            BatteryManager.BATTERY_STATUS_DISCHARGING -> R.id.cb_battery_discharging
-            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> R.id.cb_battery_not_charging
-            BatteryManager.BATTERY_STATUS_FULL -> R.id.cb_battery_full
-            BatteryManager.BATTERY_STATUS_UNKNOWN -> R.id.cb_battery_unknown
-            else -> null
-        }
-    }
-
-    fun getPluggedCheckIds(): List<Int> {
-        val effective = getEffectivePluggedList()
-        if (effective.isEmpty()) return listOf(R.id.cb_plugged_unlimited)
-        return effective.mapNotNull { p ->
-            when (p) {
-                BatteryManager.BATTERY_PLUGGED_AC -> R.id.cb_plugged_ac
-                BatteryManager.BATTERY_PLUGGED_USB -> R.id.cb_plugged_usb
-                BatteryManager.BATTERY_PLUGGED_WIRELESS -> R.id.cb_plugged_wireless
-                else -> null
-            }
-        }
-    }
-
-    fun getHealthCheckIds(): List<Int> {
-        if (healthList.isEmpty()) return listOf(R.id.cb_health_unlimited)
-        return healthList.mapNotNull { h ->
-            when (h) {
-                BatteryManager.BATTERY_HEALTH_GOOD -> R.id.cb_health_good
-                BatteryManager.BATTERY_HEALTH_OVERHEAT -> R.id.cb_health_overheat
-                BatteryManager.BATTERY_HEALTH_COLD -> R.id.cb_health_cold
-                BatteryManager.BATTERY_HEALTH_DEAD -> R.id.cb_health_dead
-                BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> R.id.cb_health_over_voltage
-                BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> R.id.cb_health_unspecified_failure
-                BatteryManager.BATTERY_HEALTH_UNKNOWN -> R.id.cb_health_unknown
-                else -> null
-            }
-        }
     }
 
     fun getMsg(statusNew: Int, statusOld: Int, pluggedNew: Int, pluggedOld: Int, healthNew: Int, healthOld: Int, voltage: Int, temperature: Int, batteryInfo: String): String {
