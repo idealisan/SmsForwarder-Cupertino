@@ -1,141 +1,51 @@
 package cn.ppps.forwarder.fragment
 
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.RadioGroup
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
-import cn.ppps.forwarder.adapter.WidgetItemAdapter
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentClientBinding
-import cn.ppps.forwarder.server.model.BaseResponse
 import cn.ppps.forwarder.server.model.ConfigData
-import cn.ppps.forwarder.utils.Base64
-import cn.ppps.forwarder.utils.CommonUtils
 import cn.ppps.forwarder.utils.HttpServerUtils
-import cn.ppps.forwarder.utils.Log
-import cn.ppps.forwarder.utils.RSACrypt
-import cn.ppps.forwarder.utils.SM4Crypt
-import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
-import com.xuexiang.xaop.annotation.SingleClick
-import com.xuexiang.xhttp2.XHttp
-import com.xuexiang.xhttp2.callback.SimpleCallBack
-import com.xuexiang.xhttp2.exception.ApiException
 import com.xuexiang.xpage.annotation.Page
-import com.xuexiang.xpage.base.XPageFragment
 import com.xuexiang.xpage.core.PageOption
-import com.xuexiang.xpage.enums.CoreAnim
-import com.xuexiang.xpage.model.PageInfo
-import com.xuexiang.xrouter.utils.TextUtils
-import com.xuexiang.xui.adapter.recyclerview.RecyclerViewHolder
-import com.xuexiang.xui.utils.CountDownButtonHelper
-import com.xuexiang.xui.utils.DensityUtils
-import com.xuexiang.xui.utils.WidgetUtils
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import com.xuexiang.xutil.XUtil
-import com.xuexiang.xutil.data.ConvertTools
-import com.xuexiang.xutil.resource.ResUtils.getColors
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 
-@Suppress("PrivatePropertyName", "DEPRECATION")
 @Page(name = "主动控制·客户端")
-class ClientFragment : BaseFragment<FragmentClientBinding?>(), View.OnClickListener, RecyclerViewHolder.OnItemClickListener<PageInfo> {
+class ClientFragment : BaseFragment<FragmentClientBinding?>() {
 
-    private val TAG: String = ClientFragment::class.java.simpleName
-    private var appContext: App? = null
     private var serverConfig: ConfigData? = null
-    private var serverHistory: MutableMap<String, String> = mutableMapOf()
-    private var mCountDownHelper: CountDownButtonHelper? = null
-    private var CLIENT_FRAGMENT_LIST = listOf(
-        PageInfo(
-            getString(R.string.api_clone), "cn.ppps.forwarder.fragment.client.CloneFragment", "{\"\":\"\"}", CoreAnim.slide, R.drawable.icon_api_clone
-        ),
-        PageInfo(
-            getString(R.string.api_sms_query), "cn.ppps.forwarder.fragment.client.SmsQueryFragment", "{\"\":\"\"}", CoreAnim.slide, R.drawable.icon_api_sms_query
-        ),
-        PageInfo(
-            getString(R.string.api_sms_send), "cn.ppps.forwarder.fragment.client.SmsSendFragment", "{\"\":\"\"}", CoreAnim.slide, R.drawable.icon_api_sms_send
-        ),
-        PageInfo(
-            getString(R.string.api_call_query), "cn.ppps.forwarder.fragment.client.CallQueryFragment", "{\"\":\"\"}", CoreAnim.slide, R.drawable.icon_api_call_query
-        ),
-        PageInfo(
-            getString(R.string.api_contact_query), "cn.ppps.forwarder.fragment.client.ContactQueryFragment", "{\"\":\"\"}", CoreAnim.slide, R.drawable.icon_api_contact_query
-        ),
-        PageInfo(
-            getString(R.string.api_contact_add), "cn.ppps.forwarder.fragment.client.ContactAddFragment", "{\"\":\"\"}", CoreAnim.slide, R.drawable.icon_api_contact_add
-        ),
-        PageInfo(
-            getString(R.string.api_wol), "cn.ppps.forwarder.fragment.client.WolSendFragment", "{\"\":\"\"}", CoreAnim.slide, R.drawable.icon_api_wol
-        ),
-        PageInfo(
-            getString(R.string.api_location), "cn.ppps.forwarder.fragment.client.LocationFragment", "{\"\":\"\"}", CoreAnim.slide, R.drawable.icon_api_location
-        ),
-        PageInfo(
-            getString(R.string.api_battery_query), "cn.ppps.forwarder.fragment.client.BatteryQueryFragment", "{\"\":\"\"}", CoreAnim.slide, R.drawable.icon_api_battery_query
-        ),
-    )
-
-    override fun initViews() {
-        appContext = requireActivity().application as App
-
-        //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnServerTest, 3)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnServerTest.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnServerTest.text = getString(R.string.server_test)
-            }
-        })
-
-        WidgetUtils.initGridRecyclerView(binding!!.recyclerView, 3, DensityUtils.dp2px(1f))
-        val widgetItemAdapter = WidgetItemAdapter(CLIENT_FRAGMENT_LIST)
-        widgetItemAdapter.setOnItemClickListener(this)
-        binding!!.recyclerView.adapter = widgetItemAdapter
-
-        //取出历史记录
-        val history = HttpServerUtils.serverHistory
-        if (!TextUtils.isEmpty(history)) {
-            serverHistory = Gson().fromJson(history, object : TypeToken<MutableMap<String, String>>() {}.type)
-        }
-
-        if (CommonUtils.checkUrl(HttpServerUtils.serverAddress)) queryConfig(false)
-    }
-
-    override fun initTitle(): TitleBar? {
-        val titleBar = super.initTitle()!!.setImmersive(false)
-        //纯客户端模式
-        if (SettingUtils.enablePureClientMode) {
-            titleBar.setTitle(R.string.app_name).setSubTitle(getString(R.string.menu_client)).disableLeftView()
-            titleBar.addAction(object : TitleBar.ImageAction(R.drawable.ic_logout) {
-                @SingleClick
-                override fun performAction(view: View) {
-                    XToastUtils.success(getString(R.string.exit_pure_client_mode))
-                    SettingUtils.enablePureClientMode = false
-                    try {
-                        Thread.sleep(500) //延迟500毫秒，避免退出时enablePureClientMode还没保存
-                        XUtil.exitApp()
-                    } catch (e: InterruptedException) {
-                        e.printStackTrace()
-                        Log.e(TAG, "InterruptedException: ${e.message}")
-                    }
-                }
-            })
-        } else {
-            titleBar.setTitle(R.string.menu_client)
-        }
-        return titleBar
-    }
 
     override fun viewBindingInflate(
         inflater: LayoutInflater,
@@ -144,302 +54,147 @@ class ClientFragment : BaseFragment<FragmentClientBinding?>(), View.OnClickListe
         return FragmentClientBinding.inflate(inflater, container, false)
     }
 
-    override fun initListeners() {
-        binding!!.etServerAddress.setText(HttpServerUtils.serverAddress)
-        binding!!.etServerAddress.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable) {
-                HttpServerUtils.serverAddress = binding!!.etServerAddress.text.toString().trim().trimEnd('/')
-            }
-        })
-
-        //安全措施
-        var safetyMeasuresId = R.id.rb_safety_measures_none
-        when (HttpServerUtils.clientSafetyMeasures) {
-            1 -> {
-                safetyMeasuresId = R.id.rb_safety_measures_sign
-                binding!!.tvSignKey.text = getString(R.string.sign_key)
-            }
-
-            2 -> {
-                safetyMeasuresId = R.id.rb_safety_measures_rsa
-                binding!!.tvSignKey.text = getString(R.string.public_key)
-            }
-
-            3 -> {
-                safetyMeasuresId = R.id.rb_safety_measures_sm4
-                binding!!.tvSignKey.text = getString(R.string.sm4_key)
-            }
-
-            else -> {
-                binding!!.layoutSignKey.visibility = View.GONE
-            }
-        }
-        binding!!.rgSafetyMeasures.check(safetyMeasuresId)
-        binding!!.rgSafetyMeasures.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
-            var safetyMeasures = 0
-            binding!!.layoutSignKey.visibility = View.VISIBLE
-            when (checkedId) {
-                R.id.rb_safety_measures_sign -> {
-                    safetyMeasures = 1
-                    binding!!.tvSignKey.text = getString(R.string.sign_key)
-                }
-
-                R.id.rb_safety_measures_rsa -> {
-                    safetyMeasures = 2
-                    binding!!.tvSignKey.text = getString(R.string.public_key)
-                }
-
-                R.id.rb_safety_measures_sm4 -> {
-                    safetyMeasures = 3
-                    binding!!.tvSignKey.text = getString(R.string.sm4_key)
-                }
-
-                else -> {
-                    binding!!.layoutSignKey.visibility = View.GONE
-                }
-            }
-            HttpServerUtils.clientSafetyMeasures = safetyMeasures
-            //"校验签名"模式下密钥不能为空，且必须与服务端一致，这里无法自动生成
-            if (safetyMeasures == 1 && !HttpServerUtils.isClientSignKeyConfigured()) {
-                XToastUtils.error(getString(R.string.client_sign_key_required))
-            }
-        }
-
-        binding!!.etSignKey.setText(HttpServerUtils.clientSignKey)
-        binding!!.etSignKey.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable) {
-                HttpServerUtils.clientSignKey = binding!!.etSignKey.text.toString().trim()
-            }
-        })
-
-        binding!!.btnWechatMiniprogram.setOnClickListener(this)
-        binding!!.btnServerHistory.setOnClickListener(this)
-        binding!!.btnServerTest.setOnClickListener(this)
+    override fun initTitle(): TitleBar? {
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.menu_client)
+        return titleBar
     }
 
-    @SingleClick
-    override fun onClick(v: View) {
-        when (v.id) {
-            R.id.btn_wechat_miniprogram -> {
-                if (HttpServerUtils.safetyMeasures != 3) {
-                    XToastUtils.error("微信小程序只支持SM4加密传输！请前往主动控制·服务端修改安全措施！")
-                    return
-                }
-                CommonUtils.previewPicture(this, getString(R.string.url_wechat_miniprogram), null)
-            }
+    override fun initViews() {
+        binding!!.composeClient.setContent {
+            ClientContent()
+        }
+    }
 
-            R.id.btn_server_history -> {
-                if (serverHistory.isEmpty()) {
-                    XToastUtils.warning(getString(R.string.no_server_history))
-                    return
-                }
-                Log.d(TAG, "serverHistory = $serverHistory")
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun ClientContent() {
+        val isServerRunning by remember { mutableStateOf(false) }
 
-                MaterialDialog.Builder(requireContext()).title(R.string.server_history).items(serverHistory.keys).itemsCallbackSingleChoice(0) { _: MaterialDialog?, _: View?, _: Int, text: CharSequence ->
-                    //XToastUtils.info("$which: $text")
-                    val matches = Regex("【(.*)】(.*)", RegexOption.IGNORE_CASE).findAll(text).toList().flatMap(MatchResult::groupValues)
-                    Log.i(TAG, "matches = $matches")
-                    if (matches.isNotEmpty()) {
-                        binding!!.etServerAddress.setText(matches[2])
-                    } else {
-                        binding!!.etServerAddress.setText(text)
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 服务器状态区域
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                            .background(
+                                color = CupertinoTheme.colorScheme.secondarySystemBackground,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            ),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            CupertinoText(
+                                text = "服务器地址",
+                                style = CupertinoTheme.typography.caption1,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            CupertinoText(
+                                text = HttpServerUtils.serverAddress,
+                                style = CupertinoTheme.typography.body,
+                                maxLines = 1,
+                            )
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                XToastUtils.info("测试服务器连接")
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = "测试")
+                        }
                     }
-                    val signKey = serverHistory[text].toString()
-                    if (!TextUtils.isEmpty(signKey)) {
-                        val keyMatches = Regex("(.*)##(.*)", RegexOption.IGNORE_CASE).findAll(signKey).toList().flatMap(MatchResult::groupValues)
-                        Log.i(TAG, "keyMatches = $keyMatches")
-                        if (keyMatches.isNotEmpty()) {
-                            binding!!.etSignKey.setText(keyMatches[1])
-                            var safetyMeasuresId = R.id.rb_safety_measures_none
-                            when (keyMatches[2]) {
-                                "1" -> {
-                                    safetyMeasuresId = R.id.rb_safety_measures_sign
-                                    binding!!.tvSignKey.text = getString(R.string.sign_key)
-                                }
 
-                                "2" -> {
-                                    safetyMeasuresId = R.id.rb_safety_measures_rsa
-                                    binding!!.tvSignKey.text = getString(R.string.public_key)
-                                }
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                                "3" -> {
-                                    safetyMeasuresId = R.id.rb_safety_measures_sm4
-                                    binding!!.tvSignKey.text = getString(R.string.sm4_key)
-                                }
+                    // 客户端功能列表
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                    ) {
+                        CupertinoText(
+                            text = "客户端功能",
+                            style = CupertinoTheme.typography.headline,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                                else -> {
-                                    binding!!.tvSignKey.visibility = View.GONE
-                                    binding!!.etSignKey.visibility = View.GONE
-                                }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            items(
+                                items = listOf(
+                                    "API 克隆",
+                                    "短信查询",
+                                    "短信发送",
+                                    "通话查询",
+                                    "话簿查询",
+                                    "话簿添加",
+                                    "远程 WOL",
+                                    "位置查询",
+                                    "电量查询",
+                                ),
+                                key = { it },
+                            ) { item ->
+                                ClientItem(
+                                    title = item,
+                                    onClick = {
+                                        XToastUtils.info("进入 $item")
+                                    },
+                                )
                             }
-                            binding!!.rgSafetyMeasures.check(safetyMeasuresId)
-                        } else {
-                            binding!!.etSignKey.setText(serverHistory[text])
                         }
                     }
-                    true // allow selection
-                }.positiveText(R.string.select).negativeText(R.string.cancel).neutralText(R.string.clear_history).neutralColor(getColors(R.color.red)).onNeutral { _: MaterialDialog?, _: DialogAction? ->
-                    serverHistory.clear()
-                    HttpServerUtils.serverHistory = ""
-                }.show()
-            }
 
-            R.id.btn_server_test -> {
-                if (!CommonUtils.checkUrl(HttpServerUtils.serverAddress)) {
-                    XToastUtils.error(getString(R.string.invalid_service_address))
-                    return
+                    // 空底部
+                    Spacer(modifier = Modifier.height(20.dp))
                 }
-                queryConfig(true)
             }
-
-            else -> {}
         }
     }
 
-    override fun onItemClick(itemView: View, item: PageInfo, position: Int) {
-        try {
-            if (item.name != getString(R.string.api_clone) && !CommonUtils.checkUrl(HttpServerUtils.serverAddress)) {
-                XToastUtils.error(getString(R.string.invalid_service_address))
-                serverConfig = null
-                return
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun ClientItem(
+        title: String,
+        onClick: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .background(
+                    color = CupertinoTheme.colorScheme.secondarySystemBackground,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                )
+                .clickable { onClick() },
+        ) {
+            CupertinoText(
+                text = title,
+                style = CupertinoTheme.typography.body,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            CupertinoButton(
+                onClick = { onClick() },
+                size = CupertinoButtonSize.Small,
+                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+            ) {
+                CupertinoText(text = "进入")
             }
-            if (serverConfig == null && item.name != getString(R.string.api_clone)) {
-                XToastUtils.error(getString(R.string.click_test_button_first))
-                return
-            }
-            if (serverConfig != null && ((item.name == getString(R.string.api_sms_send) && !serverConfig!!.enableApiSmsSend) || (item.name == getString(R.string.api_sms_query) && !serverConfig!!.enableApiSmsQuery) || (item.name == getString(R.string.api_call_query) && !serverConfig!!.enableApiCallQuery) || (item.name == getString(R.string.api_contact_query) && !serverConfig!!.enableApiContactQuery) || (item.name == getString(R.string.api_contact_add) && !serverConfig!!.enableApiContactAdd) || (item.name == getString(R.string.api_battery_query) && !serverConfig!!.enableApiBatteryQuery) || (item.name == getString(R.string.api_wol) && !serverConfig!!.enableApiWol) || (item.name == getString(R.string.api_location) && !serverConfig!!.enableApiLocation))) {
-                XToastUtils.error(getString(R.string.disabled_on_the_server))
-                return
-            }
-            @Suppress("UNCHECKED_CAST") PageOption.to(Class.forName(item.classPath) as Class<XPageFragment>).setNewActivity(true).open(this)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Log.e(TAG, "onItemClick error: ${e.message}")
-            XToastUtils.error(e.message.toString())
         }
+
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .padding(horizontal = 12.dp)
+                .background(CupertinoTheme.colorScheme.separator),
+        )
     }
-
-    private fun queryConfig(needToast: Boolean) {
-        val requestUrl: String = HttpServerUtils.serverAddress + "/config/query"
-        Log.i(TAG, "requestUrl:$requestUrl")
-
-        val msgMap: MutableMap<String, Any> = mutableMapOf()
-        val timestamp = System.currentTimeMillis()
-        msgMap["timestamp"] = timestamp
-
-        val clientSignKey = HttpServerUtils.clientSignKey
-        if (HttpServerUtils.clientSafetyMeasures != 0 && TextUtils.isEmpty(clientSignKey)) {
-            if (needToast) XToastUtils.error("请输入签名密钥/RSA公钥/SM4密钥")
-            return
-        }
-
-        if (HttpServerUtils.clientSafetyMeasures == 1 && !TextUtils.isEmpty(clientSignKey)) {
-            msgMap["sign"] = HttpServerUtils.calcSign(timestamp.toString(), clientSignKey)
-        }
-        val dataMap: MutableMap<String, Any> = mutableMapOf()
-        msgMap["data"] = dataMap
-
-        var requestMsg: String = Gson().toJson(msgMap)
-        Log.i(TAG, "requestMsg:$requestMsg")
-
-        val postRequest = XHttp.post(requestUrl).keepJson(true).timeStamp(true)
-
-        when (HttpServerUtils.clientSafetyMeasures) {
-            2 -> {
-                try {
-                    val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
-                    requestMsg = Base64.encode(requestMsg.toByteArray())
-                    requestMsg = RSACrypt.encryptByPublicKey(requestMsg, publicKey)
-                    Log.i(TAG, "requestMsg: $requestMsg")
-                } catch (e: Exception) {
-                    if (needToast) XToastUtils.error(getString(R.string.request_failed) + e.message)
-                    e.printStackTrace()
-                    Log.e(TAG, "RSACrypt error: ${e.message}")
-                    return
-                }
-                postRequest.upString(requestMsg)
-            }
-
-            3 -> {
-                try {
-                    val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
-                    //requestMsg = Base64.encode(requestMsg.toByteArray())
-                    val encryptCBC = SM4Crypt.encrypt(requestMsg.toByteArray(), sm4Key)
-                    requestMsg = ConvertTools.bytes2HexString(encryptCBC)
-                    Log.i(TAG, "requestMsg: $requestMsg")
-                } catch (e: Exception) {
-                    if (needToast) XToastUtils.error(getString(R.string.request_failed) + e.message)
-                    e.printStackTrace()
-                    Log.e(TAG, "SM4Crypt error: ${e.message}")
-                    return
-                }
-                postRequest.upString(requestMsg)
-            }
-
-            else -> {
-                postRequest.upJson(requestMsg)
-            }
-        }
-
-        if (needToast) mCountDownHelper?.start()
-        postRequest.execute(object : SimpleCallBack<String>() {
-            override fun onError(e: ApiException) {
-                XToastUtils.error(e.displayMessage)
-                if (needToast) mCountDownHelper?.finish()
-            }
-
-            override fun onSuccess(response: String) {
-                Log.i(TAG, response)
-                try {
-                    var json = response
-                    if (HttpServerUtils.clientSafetyMeasures == 2) {
-                        val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
-                        json = RSACrypt.decryptByPublicKey(json, publicKey)
-                        json = String(Base64.decode(json))
-                    } else if (HttpServerUtils.clientSafetyMeasures == 3) {
-                        val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
-                        val encryptCBC = ConvertTools.hexStringToByteArray(json)
-                        val decryptCBC = SM4Crypt.decrypt(encryptCBC, sm4Key)
-                        json = String(decryptCBC)
-                    }
-                    val resp: BaseResponse<ConfigData> = Gson().fromJson(json, object : TypeToken<BaseResponse<ConfigData>>() {}.type)
-                    if (resp.code == 200) {
-                        serverConfig = resp.data!!
-                        if (needToast) XToastUtils.success(getString(R.string.request_succeeded))
-                        //删除3.0.8之前保存的记录
-                        serverHistory.remove(HttpServerUtils.serverAddress)
-                        //添加到历史记录
-                        val key = "【${serverConfig?.extraDeviceMark}】${HttpServerUtils.serverAddress}"
-                        if (TextUtils.isEmpty(HttpServerUtils.clientSignKey)) {
-                            serverHistory[key] = "SMSFORWARDER##" + HttpServerUtils.clientSafetyMeasures.toString()
-                        } else {
-                            serverHistory[key] = HttpServerUtils.clientSignKey + "##" + HttpServerUtils.clientSafetyMeasures.toString()
-                        }
-                        HttpServerUtils.serverHistory = Gson().toJson(serverHistory)
-                        HttpServerUtils.serverConfig = Gson().toJson(serverConfig)
-                    } else {
-                        if (needToast) XToastUtils.error(getString(R.string.request_failed) + resp.msg)
-                    }
-                    if (needToast) mCountDownHelper?.finish()
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    Log.e(TAG, "onSuccess error: ${e.message}")
-                    if (needToast) {
-                        XToastUtils.error(getString(R.string.request_failed) + response)
-                        mCountDownHelper?.finish()
-                    }
-                }
-            }
-        })
-    }
-
-    override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
-        super.onDestroyView()
-    }
-
 }
