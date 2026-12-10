@@ -9,13 +9,4 @@ data class WeworkRobotSetting(
     var atAll: Boolean = false,
     var atUserIds: String = "",
     var atMobiles: String = "",
-) : Serializable {
-
-    fun getMsgTypeCheckId(): Int {
-        return if (msgType == "markdown") {
-            R.id.rb_msg_type_markdown
-        } else {
-            R.id.rb_msg_type_text
-        }
-    }
-}
+) : Serializable
