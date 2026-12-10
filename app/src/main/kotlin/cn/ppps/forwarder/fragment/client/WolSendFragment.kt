@@ -1,12 +1,27 @@
 package cn.ppps.forwarder.fragment.client
 
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.databinding.FragmentClientWolSendBinding
 import cn.ppps.forwarder.server.model.BaseResponse
 import cn.ppps.forwarder.utils.Base64
@@ -16,26 +31,27 @@ import cn.ppps.forwarder.utils.RSACrypt
 import cn.ppps.forwarder.utils.SM4Crypt
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
-import com.xuexiang.xaop.annotation.SingleClick
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import com.xuexiang.xhttp2.XHttp
 import com.xuexiang.xhttp2.callback.SimpleCallBack
 import com.xuexiang.xhttp2.exception.ApiException
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.utils.TextUtils
-import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
 import com.xuexiang.xutil.data.ConvertTools
-import com.xuexiang.xutil.resource.ResUtils.getColors
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 
 @Suppress("PrivatePropertyName")
 @Page(name = "远程WOL")
-class WolSendFragment : BaseFragment<FragmentClientWolSendBinding?>(), View.OnClickListener {
+class WolSendFragment : BaseFragment<FragmentClientWolSendBinding?>() {
 
     private val TAG: String = WolSendFragment::class.java.simpleName
-    private var mCountDownHelper: CountDownButtonHelper? = null
-    private var wolHistory: MutableMap<String, String> = mutableMapOf()
 
     override fun viewBindingInflate(
         inflater: LayoutInflater,
@@ -45,198 +61,319 @@ class WolSendFragment : BaseFragment<FragmentClientWolSendBinding?>(), View.OnCl
     }
 
     override fun initTitle(): TitleBar? {
-        return super.initTitle()!!.setImmersive(false).setTitle(R.string.api_wol)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.api_wol)
+        return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        //发送按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnSubmit, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object :
-            CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnSubmit.text = String.format(getString(R.string.seconds_n), time)
+        binding!!.composeWolSend.setContent {
+            WolContent()
+        }
+    }
+
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun WolContent() {
+        var mac by remember { mutableStateOf("") }
+        var ip by remember { mutableStateOf("") }
+        var port by remember { mutableStateOf("") }
+        var countDownSeconds by remember { mutableStateOf(0) }
+        var showHistory by remember { mutableStateOf(false) }
+
+        // 读取历史
+        var wolHistory by remember {
+            mutableStateOf(
+                HttpServerUtils.wolHistory.takeIf { it.isNotEmpty() }
+                    ?.let { Gson().fromJson(it, object : TypeToken<MutableMap<String, String>>() {}.type) }
+                    ?: mutableMapOf<String, String>()
+            )
+        }
+
+        // 倒计时
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (countDownSeconds > 0) {
+                var remaining = countDownSeconds
+                while (remaining > 0) {
+                    Thread.sleep(1000)
+                    remaining--
+                    countDownSeconds = remaining
+                }
+            }
+        }
+
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // 电脑图标（用文本符号代替）
+                    CupertinoText(
+                        text = "💻",
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // MAC
+                    fieldRow(label = getString(R.string.mac), value = mac, onChange = { mac = it }, hint = getString(R.string.mac_hint))
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // IP
+                    fieldRow(label = getString(R.string.broadcast_address), value = ip, onChange = { ip = it }, hint = getString(R.string.ip_hint))
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 端口
+                    fieldRow(label = getString(R.string.port), value = port, onChange = { port = it }, hint = getString(R.string.wol_port_hint))
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 历史记录按钮 + 发送按钮
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        CupertinoButton(
+                            onClick = {
+                                if (wolHistory.isEmpty()) {
+                                    XToastUtils.warning(getString(R.string.no_server_history))
+                                } else {
+                                    showHistory = true
+                                }
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.server_history))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                val macVal = mac.trim()
+                                val macRegex = getString(R.string.mac_regex).toRegex()
+                                if (!macRegex.matches(macVal)) {
+                                    XToastUtils.error(getString(R.string.mac_error))
+                                    return@CupertinoButton
+                                }
+
+                                val ipVal = ip.trim()
+                                if (ipVal.isNotEmpty()) {
+                                    val ipRegex = getString(R.string.ip_regex).toRegex()
+                                    if (!ipRegex.matches(ipVal)) {
+                                        XToastUtils.error(getString(R.string.ip_error))
+                                        return@CupertinoButton
+                                    }
+                                }
+
+                                val portVal = port.trim()
+                                if (portVal.isNotEmpty()) {
+                                    val portRegex = getString(R.string.wol_port_regex).toRegex()
+                                    if (!portRegex.matches(portVal)) {
+                                        XToastUtils.error(getString(R.string.wol_port_error))
+                                        return@CupertinoButton
+                                    }
+                                }
+
+                                countDownSeconds = SettingUtils.requestTimeout
+                                sendWol(macVal, ipVal, portVal)
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(
+                                text = if (countDownSeconds > 0) getString(R.string.seconds_n, countDownSeconds) else getString(R.string.send),
+                            )
+                        }
+                    }
+
+                    // 历史记录对话框（简化为列表显示）
+                    if (showHistory && wolHistory.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            CupertinoText(
+                                text = getString(R.string.server_history),
+                                style = CupertinoTheme.typography.body,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            wolHistory.entries.forEach { (key, value) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CupertinoText(
+                                        text = key,
+                                        style = CupertinoTheme.typography.body,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    CupertinoText(
+                                        text = value,
+                                        style = CupertinoTheme.typography.caption1,
+                                        color = CupertinoTheme.colorScheme.secondaryLabel,
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    CupertinoButton(
+                                        onClick = {
+                                            mac = key
+                                            ip = value
+                                            showHistory = false
+                                        },
+                                        size = CupertinoButtonSize.Small,
+                                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                                    ) {
+                                        CupertinoText(text = getString(R.string.select))
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            CupertinoButton(
+                                onClick = {
+                                    wolHistory.clear()
+                                    HttpServerUtils.wolHistory = ""
+                                    showHistory = false
+                                    XToastUtils.success(getString(R.string.clear_history))
+                                },
+                                size = CupertinoButtonSize.Small,
+                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                            ) {
+                                CupertinoText(text = getString(R.string.clear_history))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun fieldRow(
+        label: String,
+        value: String,
+        onChange: (String) -> Unit,
+        hint: String,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            CupertinoText(
+                text = label,
+                style = CupertinoTheme.typography.body,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            CupertinoText(
+                text = hint,
+                style = CupertinoTheme.typography.caption1,
+                color = CupertinoTheme.colorScheme.secondaryLabel,
+            )
+        }
+    }
+
+    private fun sendWol(mac: String, ip: String, port: String) {
+        val requestUrl: String = HttpServerUtils.serverAddress + "/wol/send"
+        Log.i(TAG, "requestUrl:$requestUrl")
+
+        val msgMap: MutableMap<String, Any> = mutableMapOf()
+        val timestamp = System.currentTimeMillis()
+        msgMap["timestamp"] = timestamp
+        val clientSignKey = HttpServerUtils.clientSignKey
+        if (!TextUtils.isEmpty(clientSignKey)) {
+            msgMap["sign"] = HttpServerUtils.calcSign(timestamp.toString(), clientSignKey)
+        }
+
+        val dataMap: MutableMap<String, Any> = mutableMapOf()
+        dataMap["ip"] = ip
+        dataMap["mac"] = mac
+        dataMap["port"] = port
+        msgMap["data"] = dataMap
+
+        var requestMsg: String = Gson().toJson(msgMap)
+        Log.i(TAG, "requestMsg:$requestMsg")
+
+        val postRequest = XHttp.post(requestUrl).keepJson(true).timeStamp(true)
+
+        when (HttpServerUtils.clientSafetyMeasures) {
+            2 -> {
+                try {
+                    val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
+                    requestMsg = Base64.encode(requestMsg.toByteArray())
+                    requestMsg = RSACrypt.encryptByPublicKey(requestMsg, publicKey)
+                    Log.i(TAG, "requestMsg: $requestMsg")
+                } catch (e: Exception) {
+                    XToastUtils.error(getString(R.string.request_failed) + e.message)
+                    e.printStackTrace()
+                    Log.e(TAG, e.toString())
+                    return
+                }
+                postRequest.upString(requestMsg)
             }
 
-            override fun onFinished() {
-                binding!!.btnSubmit.text = getString(R.string.send)
+            3 -> {
+                try {
+                    val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
+                    val encryptCBC = SM4Crypt.encrypt(requestMsg.toByteArray(), sm4Key)
+                    requestMsg = ConvertTools.bytes2HexString(encryptCBC)
+                    Log.i(TAG, "requestMsg: $requestMsg")
+                } catch (e: Exception) {
+                    XToastUtils.error(getString(R.string.request_failed) + e.message)
+                    e.printStackTrace()
+                    Log.e(TAG, e.toString())
+                    return
+                }
+                postRequest.upString(requestMsg)
+            }
+
+            else -> {
+                postRequest.upJson(requestMsg)
+            }
+        }
+
+        postRequest.execute(object : SimpleCallBack<String>() {
+            override fun onError(e: ApiException) {
+                XToastUtils.error(e.displayMessage)
+            }
+
+            override fun onSuccess(response: String) {
+                Log.i(TAG, response)
+                try {
+                    var json = response
+                    if (HttpServerUtils.clientSafetyMeasures == 2) {
+                        val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
+                        json = RSACrypt.decryptByPublicKey(json, publicKey)
+                        json = String(Base64.decode(json))
+                    } else if (HttpServerUtils.clientSafetyMeasures == 3) {
+                        val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
+                        val encryptCBC = ConvertTools.hexStringToByteArray(json)
+                        val decryptCBC = SM4Crypt.decrypt(encryptCBC, sm4Key)
+                        json = String(decryptCBC)
+                    }
+                    val resp: BaseResponse<String> = Gson().fromJson(json, object : TypeToken<BaseResponse<String>>() {}.type)
+                    if (resp.code == 200) {
+                        XToastUtils.success(getString(R.string.request_succeeded))
+                        // 添加到历史记录
+                        val history = mutableMapOf<String, String>()
+                        history[mac] = ip
+                        HttpServerUtils.wolHistory = Gson().toJson(history)
+                    } else {
+                        XToastUtils.error(getString(R.string.request_failed) + resp.msg)
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    Log.e(TAG, e.toString())
+                    XToastUtils.error(getString(R.string.request_failed) + response)
+                }
             }
         })
-
-        //取出历史记录
-        val history = HttpServerUtils.wolHistory
-        if (!TextUtils.isEmpty(history)) {
-            wolHistory =
-                Gson().fromJson(history, object : TypeToken<MutableMap<String, String>>() {}.type)
-        }
     }
-
-    override fun initListeners() {
-        binding!!.btnServerHistory.setOnClickListener(this)
-        binding!!.btnSubmit.setOnClickListener(this)
-    }
-
-    @SingleClick
-    override fun onClick(v: View) {
-        when (v.id) {
-            R.id.btn_server_history -> {
-                if (wolHistory.isEmpty()) {
-                    XToastUtils.warning(getString(R.string.no_server_history))
-                    return
-                }
-                Log.d(TAG, "wolHistory = $wolHistory")
-
-                MaterialDialog.Builder(requireContext())
-                    .title(R.string.server_history)
-                    .items(wolHistory.keys)
-                    .itemsCallbackSingleChoice(0) { _: MaterialDialog?, _: View?, _: Int, text: CharSequence ->
-                        //XToastUtils.info("$which: $text")
-                        binding!!.etMac.setText(text)
-                        binding!!.etIp.setText(wolHistory[text])
-                        true // allow selection
-                    }
-                    .positiveText(R.string.select)
-                    .negativeText(R.string.cancel)
-                    .neutralText(R.string.clear_history)
-                    .neutralColor(getColors(R.color.red))
-                    .onNeutral { _: MaterialDialog?, _: DialogAction? ->
-                        wolHistory.clear()
-                        HttpServerUtils.wolHistory = ""
-                    }
-                    .show()
-            }
-
-            R.id.btn_submit -> {
-                val requestUrl: String = HttpServerUtils.serverAddress + "/wol/send"
-                Log.i(TAG, "requestUrl:$requestUrl")
-
-                val msgMap: MutableMap<String, Any> = mutableMapOf()
-                val timestamp = System.currentTimeMillis()
-                msgMap["timestamp"] = timestamp
-                val clientSignKey = HttpServerUtils.clientSignKey
-                if (!TextUtils.isEmpty(clientSignKey)) {
-                    msgMap["sign"] =
-                        HttpServerUtils.calcSign(timestamp.toString(), clientSignKey)
-                }
-
-                val mac = binding!!.etMac.text.toString()
-                val macRegex = getString(R.string.mac_regex).toRegex()
-                if (!macRegex.matches(mac)) {
-                    XToastUtils.error(getString(R.string.mac_error))
-                    return
-                }
-
-                val ip = binding!!.etIp.text.toString()
-                val ipRegex = getString(R.string.ip_regex).toRegex()
-                if (!TextUtils.isEmpty(ip) && !ipRegex.matches(ip)) {
-                    XToastUtils.error(getString(R.string.ip_error))
-                    return
-                }
-
-                val port = binding!!.etPort.text.toString()
-                val portRegex = getString(R.string.wol_port_regex).toRegex()
-                if (!TextUtils.isEmpty(port) && !portRegex.matches(port)) {
-                    XToastUtils.error(getString(R.string.wol_port_error))
-                    return
-                }
-
-                val dataMap: MutableMap<String, Any> = mutableMapOf()
-                dataMap["ip"] = ip
-                dataMap["mac"] = mac
-                dataMap["port"] = port
-                msgMap["data"] = dataMap
-
-                var requestMsg: String = Gson().toJson(msgMap)
-                Log.i(TAG, "requestMsg:$requestMsg")
-
-                val postRequest = XHttp.post(requestUrl).keepJson(true).timeStamp(true)
-
-                when (HttpServerUtils.clientSafetyMeasures) {
-                    2 -> {
-                        val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
-                        try {
-                            requestMsg = Base64.encode(requestMsg.toByteArray())
-                            requestMsg = RSACrypt.encryptByPublicKey(requestMsg, publicKey)
-                            Log.i(TAG, "requestMsg: $requestMsg")
-                        } catch (e: Exception) {
-                            XToastUtils.error(getString(R.string.request_failed) + e.message)
-                            e.printStackTrace()
-                            Log.e(TAG, e.toString())
-                            return
-                        }
-                        postRequest.upString(requestMsg)
-                    }
-
-                    3 -> {
-                        try {
-                            val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
-                            //requestMsg = Base64.encode(requestMsg.toByteArray())
-                            val encryptCBC = SM4Crypt.encrypt(requestMsg.toByteArray(), sm4Key)
-                            requestMsg = ConvertTools.bytes2HexString(encryptCBC)
-                            Log.i(TAG, "requestMsg: $requestMsg")
-                        } catch (e: Exception) {
-                            XToastUtils.error(getString(R.string.request_failed) + e.message)
-                            e.printStackTrace()
-                            Log.e(TAG, e.toString())
-                            return
-                        }
-                        postRequest.upString(requestMsg)
-                    }
-
-                    else -> {
-                        postRequest.upJson(requestMsg)
-                    }
-                }
-
-                mCountDownHelper?.start()
-                postRequest.execute(object : SimpleCallBack<String>() {
-                    override fun onError(e: ApiException) {
-                        XToastUtils.error(e.displayMessage)
-                        mCountDownHelper?.finish()
-                    }
-
-                    override fun onSuccess(response: String) {
-                        Log.i(TAG, response)
-                        try {
-                            var json = response
-                            if (HttpServerUtils.clientSafetyMeasures == 2) {
-                                val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
-                                json = RSACrypt.decryptByPublicKey(json, publicKey)
-                                json = String(Base64.decode(json))
-                            } else if (HttpServerUtils.clientSafetyMeasures == 3) {
-                                val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
-                                val encryptCBC = ConvertTools.hexStringToByteArray(json)
-                                val decryptCBC = SM4Crypt.decrypt(encryptCBC, sm4Key)
-                                json = String(decryptCBC)
-                            }
-                            val resp: BaseResponse<String> = Gson().fromJson(json, object : TypeToken<BaseResponse<String>>() {}.type)
-                            if (resp.code == 200) {
-                                XToastUtils.success(getString(R.string.request_succeeded))
-                                //添加到历史记录
-                                wolHistory[mac] = ip
-                                HttpServerUtils.wolHistory = Gson().toJson(wolHistory)
-                            } else {
-                                XToastUtils.error(getString(R.string.request_failed) + resp.msg)
-                            }
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                            Log.e(TAG, e.toString())
-                            XToastUtils.error(getString(R.string.request_failed) + response)
-                        }
-                        mCountDownHelper?.finish()
-                    }
-                })
-            }
-
-            else -> {}
-        }
-    }
-
-    override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
-        super.onDestroyView()
-    }
-
 }
