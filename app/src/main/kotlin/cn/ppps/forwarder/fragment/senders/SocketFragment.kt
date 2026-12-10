@@ -2,64 +2,71 @@ package cn.ppps.forwarder.fragment.senders
 
 import android.text.TextUtils
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.widget.RadioGroup
-import androidx.fragment.app.viewModels
-import com.google.gson.Gson
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
-import cn.ppps.forwarder.database.entity.Sender
-import cn.ppps.forwarder.database.viewmodel.BaseViewModelFactory
-import cn.ppps.forwarder.database.viewmodel.SenderViewModel
 import cn.ppps.forwarder.databinding.FragmentSendersSocketBinding
+import cn.ppps.forwarder.database.entity.Sender
 import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.entity.setting.SocketSetting
 import cn.ppps.forwarder.utils.CommonUtils
 import cn.ppps.forwarder.utils.EVENT_TOAST_ERROR
-import cn.ppps.forwarder.utils.KEY_SENDER_CLONE
-import cn.ppps.forwarder.utils.KEY_SENDER_ID
 import cn.ppps.forwarder.utils.KEY_SENDER_TEST
-import cn.ppps.forwarder.utils.KEY_SENDER_TYPE
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
-import cn.ppps.forwarder.utils.sender.SocketUtils
+import com.google.gson.Gson
 import com.jeremyliao.liveeventbus.LiveEventBus
-import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
-import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import io.reactivex.SingleObserver
-import io.reactivex.android.schedulers.AndroidSchedulers
-import io.reactivex.disposables.Disposable
-import io.reactivex.schedulers.Schedulers
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoSwitch
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Date
 
 @Page(name = "Socket")
-@Suppress("PrivatePropertyName")
-class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnClickListener {
+class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>() {
 
     private val TAG: String = SocketFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
-    private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
-    private var mCountDownHelper: CountDownButtonHelper? = null
+    private val scope = CoroutineScope(Dispatchers.Main)
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_ID)
+    @AutoWired(name = "sender_id")
     var senderId: Long = 0
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_TYPE)
+    @AutoWired(name = "sender_type")
     var senderType: Int = 0
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_CLONE)
+    @AutoWired(name = "sender_clone")
     var isClone: Boolean = false
 
     override fun initArgs() {
@@ -74,200 +81,426 @@ class SocketFragment : BaseFragment<FragmentSendersSocketBinding?>(), View.OnCli
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false).setTitle(R.string.socket)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.socket)
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
-            }
-        })
-
-        //新增
         if (senderId <= 0) {
-            titleBar?.setSubTitle(getString(R.string.add_sender))
-            binding!!.btnDel.setText(R.string.discard)
+            binding!!.composeSocket.setContent {
+                SocketContent(isNew = true, sender = null)
+            }
             return
         }
 
-        //编辑
-        binding!!.btnDel.setText(R.string.del)
-        Core.sender.get(senderId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(object : SingleObserver<Sender> {
-            override fun onSubscribe(d: Disposable) {}
-
-            override fun onError(e: Throwable) {
-                e.printStackTrace()
-                Log.e(TAG, "onError:$e")
+        Core.sender.get(senderId).subscribe({ sender ->
+            binding!!.composeSocket.setContent {
+                SocketContent(isNew = false, sender = sender)
             }
-
-            override fun onSuccess(sender: Sender) {
-                if (isClone) {
-                    titleBar?.setSubTitle(getString(R.string.clone_sender) + ": " + sender.name)
-                    binding!!.btnDel.setText(R.string.discard)
-                } else {
-                    titleBar?.setSubTitle(getString(R.string.edit_sender) + ": " + sender.name)
-                }
-                binding!!.etName.setText(sender.name)
-                binding!!.sbEnable.isChecked = sender.status == 1
-                val settingVo = Gson().fromJson(sender.jsonSetting, SocketSetting::class.java)
-                Log.d(TAG, settingVo.toString())
-                if (settingVo != null) {
-                    val checkedId = settingVo.getMethodCheckId()
-                    binding!!.rgMethod.check(checkedId)
-                    binding!!.etAddress.setText(settingVo.address)
-                    binding!!.etPort.setText(settingVo.port.toString())
-                    binding!!.etMsgTemplate.setText(settingVo.msgTemplate)
-                    binding!!.etSecret.setText(settingVo.secret)
-                    binding!!.etResponse.setText(settingVo.response)
-                    binding!!.etUsername.setText(settingVo.username)
-                    binding!!.etPassword.setText(settingVo.password)
-                    binding!!.etInCharset.setSelectedItem(settingVo.inCharset)
-                    binding!!.etOutCharset.setSelectedItem(settingVo.outCharset)
-                    binding!!.etInMessageTopic.setText(settingVo.inMessageTopic)
-                    binding!!.etOutMessageTopic.setText(settingVo.outMessageTopic)
-                    binding!!.rgUriType.check(settingVo.getUriTypeCheckId())
-                    binding!!.etPath.setText(settingVo.path)
-                    binding!!.etClientId.setText(settingVo.clientId)
-                    binding!!.layoutMqtt.visibility = if (checkedId == R.id.rb_method_mqtt) View.VISIBLE else View.GONE
-                    binding!!.rgQos.check(settingVo.getQosCheckId())
-                    binding!!.sbRetained.isChecked = settingVo.retained
-                }
-            }
+        }, { e ->
+            e.printStackTrace()
+            Log.e(TAG, "onError:$e")
         })
     }
 
-    override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        binding!!.rgMethod.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
-            binding!!.layoutMqtt.visibility = if (checkedId == R.id.rb_method_mqtt) View.VISIBLE else View.GONE
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun SocketContent(
+        isNew: Boolean,
+        sender: Sender?,
+    ) {
+        var name by remember { mutableStateOf(if (sender != null) sender.name else "") }
+        var isEnabled by remember { mutableStateOf(if (sender != null) sender.status == 1 else true) }
+
+        var settingVo by remember {
+            mutableStateOf(
+                if (sender != null) {
+                    Gson().fromJson(sender.jsonSetting, SocketSetting::class.java) ?: SocketSetting()
+                } else {
+                    SocketSetting()
+                }
+            )
         }
-        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(this) { mCountDownHelper?.finish() }
-    }
 
-    @SingleClick
-    override fun onClick(v: View) {
-        try {
-            when (v.id) {
-                R.id.btn_test -> {
-                    mCountDownHelper?.start()
-                    Thread {
-                        try {
-                            val settingVo = checkSetting()
-                            Log.d(TAG, settingVo.toString())
-                            val name = binding!!.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
-                            val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
-                            SocketUtils.sendMsg(settingVo, msgInfo)
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                            Log.e(TAG, "onClick: $e")
-                            LiveEventBus.get(EVENT_TOAST_ERROR, String::class.java).post(e.message.toString())
-                        }
-                        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).post("finish")
-                    }.start()
-                    return
-                }
+        var method by remember { mutableStateOf(settingVo.method) }
+        var address by remember { mutableStateOf(settingVo.address) }
+        var portStr by remember { mutableStateOf(settingVo.port.toString()) }
+        var msgTemplate by remember { mutableStateOf(settingVo.msgTemplate) }
+        var secret by remember { mutableStateOf(settingVo.secret) }
+        var response by remember { mutableStateOf(settingVo.response) }
+        var username by remember { mutableStateOf(settingVo.username) }
+        var password by remember { mutableStateOf(settingVo.password) }
+        var inCharset by remember { mutableStateOf(settingVo.inCharset) }
+        var outCharset by remember { mutableStateOf(settingVo.outCharset) }
+        var inMessageTopic by remember { mutableStateOf(settingVo.inMessageTopic) }
+        var outMessageTopic by remember { mutableStateOf(settingVo.outMessageTopic) }
+        var uriType by remember { mutableStateOf(settingVo.uriType) }
+        var path by remember { mutableStateOf(settingVo.path) }
+        var clientId by remember { mutableStateOf(settingVo.clientId) }
+        var qos by remember { mutableStateOf(settingVo.qos.toString()) }
+        var retained by remember { mutableStateOf(settingVo.retained) }
 
-                R.id.btn_del -> {
-                    if (senderId <= 0 || isClone) {
-                        popToBack()
-                        return
-                    }
+        var countDownSeconds by remember { mutableStateOf(0) }
+        var showDeleteConfirm by remember { mutableStateOf(false) }
 
-                    MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        viewModel.delete(senderId)
-                        XToastUtils.success(R.string.delete_sender_toast)
-                        popToBack()
-                    }.show()
-                    return
-                }
+        val isMqtt = method == "MQTT"
 
-                R.id.btn_save -> {
-                    val name = binding!!.etName.text.toString().trim()
-                    if (TextUtils.isEmpty(name)) {
-                        throw Exception(getString(R.string.invalid_name))
-                    }
-
-                    val status = if (binding!!.sbEnable.isChecked) 1 else 0
-                    val settingVo = checkSetting()
-                    if (isClone) senderId = 0
-                    val senderNew = Sender(senderId, senderType, name, Gson().toJson(settingVo), status)
-                    Log.d(TAG, senderNew.toString())
-
-                    viewModel.insertOrUpdate(senderNew)
-                    XToastUtils.success(R.string.tipSaveSuccess)
-                    popToBack()
-                    return
+        // 测试完成后重置倒计时
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            val disposable = LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observeForever {
+                if (it == "finish") {
+                    countDownSeconds = 0
                 }
             }
-        } catch (e: Exception) {
-            XToastUtils.error(e.message.toString())
-            e.printStackTrace()
-            Log.e(TAG, "onClick: $e")
+        }
+
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 名称 + 启用开关
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.sender_name_status),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        BasicTextField(
+                            value = name,
+                            onValueChange = { newValue: String -> name = newValue },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        CupertinoSwitch(
+                            checked = isEnabled,
+                            onCheckedChange = { isEnabled = it },
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 通信方式
+                    selectableGroup(
+                        label = "通信方式",
+                        entries = listOf(
+                            Pair("MQTT", "MQTT"),
+                            Pair("TCP", "TCP"),
+                            Pair("UDP", "UDP"),
+                        ),
+                        selected = method,
+                        onSelect = { method = it },
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 地址
+                    fieldRow(label = "地址", value = address, onChange = { address = it })
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 端口
+                    fieldRow(label = "端口", value = portStr, onChange = { portStr = it })
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 消息模板
+                    fieldRow(label = "消息模板", value = msgTemplate, onChange = { msgTemplate = it })
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 签名密钥
+                    fieldRow(label = "签名密钥", value = secret, onChange = { secret = it })
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 应答关键字
+                    fieldRow(label = "应答关键字", value = response, onChange = { response = it })
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 用户名
+                    fieldRow(label = "用户名", value = username, onChange = { username = it })
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 密码
+                    fieldRow(label = "密码", value = password, onChange = { password = it })
+
+                    if (isMqtt) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        // 输入编码
+                        fieldRow(label = "输入编码", value = inCharset, onChange = { inCharset = it })
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        // 输出编码
+                        fieldRow(label = "输出编码", value = outCharset, onChange = { outCharset = it })
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        // 输入主题
+                        fieldRow(label = "输入主题", value = inMessageTopic, onChange = { inMessageTopic = it })
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        // 输出主题
+                        fieldRow(label = "输出主题", value = outMessageTopic, onChange = { outMessageTopic = it })
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        // URI 类型
+                        selectableGroup(
+                            label = "通信方式",
+                            entries = listOf(
+                                Pair("tcp", "tcp"),
+                                Pair("ssl", "ssl"),
+                            ),
+                            selected = uriType,
+                            onSelect = { uriType = it },
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        // 路径
+                        fieldRow(label = "通信路径", value = path, onChange = { path = it })
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        // 客户端 ID
+                        fieldRow(label = "客户端 ID", value = clientId, onChange = { clientId = it })
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        // QoS
+                        selectableGroup(
+                            label = "QoS",
+                            entries = listOf(
+                                Pair("0", "0"),
+                                Pair("1", "1"),
+                                Pair("2", "2"),
+                            ),
+                            selected = qos,
+                            onSelect = { qos = it },
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CupertinoText(
+                                text = "保留消息",
+                                style = CupertinoTheme.typography.body,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            CupertinoSwitch(
+                                checked = retained,
+                                onCheckedChange = { retained = it },
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 底部按钮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (senderId > 0 && !isClone && !showDeleteConfirm) {
+                            CupertinoButton(
+                                onClick = { showDeleteConfirm = true },
+                                size = CupertinoButtonSize.Small,
+                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                            ) {
+                                CupertinoText(text = getString(R.string.del))
+                            }
+                        } else if (showDeleteConfirm) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                            ) {
+                                CupertinoButton(
+                                    onClick = {
+                                        scope.launch {
+                                            Core.sender.delete(senderId)
+                                            XToastUtils.success(getString(R.string.delete_sender_toast))
+                                            popToBack()
+                                        }
+                                    },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                                ) {
+                                    CupertinoText(text = getString(R.string.lab_yes))
+                                }
+                                CupertinoButton(
+                                    onClick = { showDeleteConfirm = false },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                                ) {
+                                    CupertinoText(text = getString(R.string.lab_no))
+                                }
+                            }
+                        } else {
+                            CupertinoButton(
+                                onClick = { popToBack() },
+                                size = CupertinoButtonSize.Small,
+                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                            ) {
+                                CupertinoText(text = getString(R.string.discard))
+                            }
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                val nameVal = name.trim()
+                                if (TextUtils.isEmpty(nameVal)) {
+                                    XToastUtils.error(getString(R.string.invalid_name))
+                                    return@CupertinoButton
+                                }
+                                val addressVal = address.trim()
+                                if (CommonUtils.checkIP(addressVal) == "Neither" && !CommonUtils.checkDomain(addressVal)) {
+                                    XToastUtils.error(getString(R.string.invalid_ip))
+                                    return@CupertinoButton
+                                }
+                                val portVal = portStr.trim()
+                                if (!CommonUtils.checkPort(portVal)) {
+                                    XToastUtils.error(getString(R.string.invalid_port))
+                                    return@CupertinoButton
+                                }
+                                val portInt = portVal.toIntOrNull() ?: 0
+                                if (isMqtt && (TextUtils.isEmpty(inMessageTopic.trim()) || TextUtils.isEmpty(outMessageTopic.trim()))) {
+                                    XToastUtils.error(getString(R.string.invalid_mqtt_message_topic))
+                                    return@CupertinoButton
+                                }
+
+                                val newSetting = SocketSetting(
+                                    method, addressVal, portInt, msgTemplate.trim(), secret.trim(), response.trim(),
+                                    username.trim(), password.trim(), inCharset.trim(), outCharset.trim(),
+                                    inMessageTopic.trim(), outMessageTopic.trim(), uriType, path.trim(), clientId.trim(),
+                                    qos.toIntOrNull() ?: 0, retained,
+                                )
+                                val status = if (isEnabled) 1 else 0
+                                val newSender = Sender(senderId, senderType, nameVal, Gson().toJson(newSetting), status)
+
+                                scope.launch {
+                                    if (isClone || senderId <= 0) {
+                                        Core.sender.insert(newSender)
+                                    } else {
+                                        Core.sender.update(newSender)
+                                    }
+                                    XToastUtils.success(getString(R.string.tipSaveSuccess))
+                                    popToBack()
+                                }
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.save))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                countDownSeconds = SettingUtils.requestTimeout
+                                val nameVal = name.trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
+                                val portInt = portStr.toIntOrNull() ?: 0
+                                val settingVo = SocketSetting(
+                                    method, address, portInt, msgTemplate, secret, response,
+                                    username, password, inCharset, outCharset,
+                                    inMessageTopic, outMessageTopic, uriType, path, clientId,
+                                    qos.toIntOrNull() ?: 0, retained,
+                                )
+                                val msgInfo = MsgInfo(
+                                    "sms",
+                                    getString(R.string.test_phone_num),
+                                    String.format(getString(R.string.test_sender_sms), nameVal),
+                                    Date(),
+                                    getString(R.string.test_sim_info),
+                                )
+                                Thread {
+                                    try {
+                                        cn.ppps.forwarder.utils.sender.SocketUtils.sendMsg(settingVo, msgInfo)
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                        Log.e(TAG, "onClick error:$e")
+                                        LiveEventBus.get(EVENT_TOAST_ERROR, String::class.java).post(e.message.toString())
+                                    }
+                                    LiveEventBus.get(KEY_SENDER_TEST, String::class.java).post("finish")
+                                }.start()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                        ) {
+                            CupertinoText(text = if (countDownSeconds > 0) getString(R.string.seconds_n, countDownSeconds) else getString(R.string.test))
+                        }
+                    }
+                }
+            }
         }
     }
 
-    private fun checkSetting(): SocketSetting {
-        val address = binding!!.etAddress.text.toString().trim()
-        if (CommonUtils.checkIP(address) == "Neither" && !CommonUtils.checkDomain(address)) {
-            throw Exception(getString(R.string.invalid_ip))
+    @Composable
+    private fun fieldRow(
+        label: String,
+        value: String,
+        onChange: (String) -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            CupertinoText(
+                text = label,
+                style = CupertinoTheme.typography.body,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
         }
-
-        val port = binding!!.etPort.text.toString().trim()
-        if (!CommonUtils.checkPort(port)) {
-            throw Exception(getString(R.string.invalid_port))
-        }
-
-        val method = when (binding!!.rgMethod.checkedRadioButtonId) {
-            R.id.rb_method_tcp -> "TCP"
-            R.id.rb_method_udp -> "UDP"
-            else -> "MQTT"
-        }
-
-        val msgTemplate = binding!!.etMsgTemplate.text.toString().trim()
-        val secret = binding!!.etSecret.text.toString().trim()
-        val response = binding!!.etResponse.text.toString().trim()
-        val username = binding!!.etUsername.text.toString().trim()
-        val password = binding!!.etPassword.text.toString().trim()
-        val inCharset = binding!!.etInCharset.text.toString().trim()
-        val outCharset = binding!!.etOutCharset.text.toString().trim()
-        val inMessageTopic = binding!!.etInMessageTopic.text.toString().trim()
-        val outMessageTopic = binding!!.etOutMessageTopic.text.toString().trim()
-        val uriType = when (binding!!.rgUriType.checkedRadioButtonId) {
-            R.id.rb_uriType_ssl -> "ssl"
-            else -> "tcp"
-        }
-        val path = binding!!.etPath.text.toString().trim()
-        val clientId = binding!!.etClientId.text.toString().trim()
-        val qos = when (binding!!.rgQos.checkedRadioButtonId) {
-            R.id.rb_qos_1 -> 1
-            R.id.rb_qos_2 -> 2
-            else -> 0
-        }
-        val retained = binding!!.sbRetained.isChecked
-
-        if (method == "MQTT" && (TextUtils.isEmpty(inMessageTopic) || TextUtils.isEmpty(outMessageTopic))) {
-            throw Exception(getString(R.string.invalid_mqtt_message_topic))
-        }
-
-        return SocketSetting(method, address, port.toInt(), msgTemplate, secret, response, username, password, inCharset, outCharset, inMessageTopic, outMessageTopic, uriType, path, clientId, qos, retained)
     }
 
-    override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
-        super.onDestroyView()
+    @Composable
+    private fun selectableGroup(
+        label: String,
+        entries: List<Pair<String, String>>,
+        selected: String,
+        onSelect: (String) -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            CupertinoText(
+                text = label,
+                style = CupertinoTheme.typography.body,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                entries.forEach { (key, labelText) ->
+                    val isSelected = key == selected
+                    CupertinoButton(
+                        onClick = { onSelect(key) },
+                        size = CupertinoButtonSize.Small,
+                        colors = if (isSelected) {
+                            io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                        } else {
+                            io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                        },
+                    ) {
+                        CupertinoText(text = labelText)
+                    }
+                }
+            }
+        }
     }
-
 }

@@ -21,30 +21,4 @@ data class SocketSetting(
     val clientId: String = "", //Mqtt专属，客户端ID，如果为空则为随机值
     val qos: Int = 0, //Mqtt专属，QoS服务质量
     val retained: Boolean = false, //Mqtt专属，是否保留消息（Retained Message）
-) : Serializable {
-
-    fun getMethodCheckId(): Int {
-        return when (method) {
-            "MQTT" -> R.id.rb_method_mqtt
-            "TCP" -> R.id.rb_method_tcp
-            "UDP" -> R.id.rb_method_udp
-            else -> R.id.rb_method_mqtt
-        }
-    }
-
-    fun getUriTypeCheckId(): Int {
-        return when (uriType) {
-            "ssl" -> R.id.rb_uriType_ssl
-            else -> R.id.rb_uriType_tcp
-        }
-    }
-
-    fun getQosCheckId(): Int {
-        return when (qos) {
-            1 -> R.id.rb_qos_1
-            2 -> R.id.rb_qos_2
-            else -> R.id.rb_qos_0
-        }
-    }
-
-}
+) : Serializable
