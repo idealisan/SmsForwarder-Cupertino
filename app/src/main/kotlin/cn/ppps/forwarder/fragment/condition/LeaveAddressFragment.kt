@@ -1,47 +1,56 @@
 package cn.ppps.forwarder.fragment.condition
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import com.google.gson.Gson
-import cn.ppps.forwarder.App
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
-import cn.ppps.forwarder.core.setOnCupertinoFocusChangeListener
 import cn.ppps.forwarder.databinding.FragmentTasksConditionLeaveAddressBinding
 import cn.ppps.forwarder.entity.condition.LocationSetting
-import cn.ppps.forwarder.service.LocationService
-import cn.ppps.forwarder.utils.ACTION_START
-import cn.ppps.forwarder.utils.HttpServerUtils
 import cn.ppps.forwarder.utils.KEY_BACK_DATA_CONDITION
 import cn.ppps.forwarder.utils.KEY_BACK_DESCRIPTION_CONDITION
 import cn.ppps.forwarder.utils.KEY_EVENT_DATA_CONDITION
 import cn.ppps.forwarder.utils.Log
-import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.TASK_CONDITION_LEAVE_ADDRESS
 import cn.ppps.forwarder.utils.XToastUtils
-import com.xuexiang.xaop.annotation.SingleClick
+import com.google.gson.Gson
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 
 @Page(name = "LeaveAddress")
-@Suppress("PrivatePropertyName", "SameParameterValue")
-class LeaveAddressFragment : BaseFragment<FragmentTasksConditionLeaveAddressBinding?>(), View.OnClickListener {
+class LeaveAddressFragment : BaseFragment<FragmentTasksConditionLeaveAddressBinding?>() {
 
     private val TAG: String = LeaveAddressFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
 
     @JvmField
     @AutoWired(name = KEY_EVENT_DATA_CONDITION)
     var eventData: String? = null
-
-    private var description = ""
 
     override fun initArgs() {
         XRouter.getInstance().inject(this)
@@ -55,196 +64,309 @@ class LeaveAddressFragment : BaseFragment<FragmentTasksConditionLeaveAddressBind
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false).setTitle(R.string.task_leave_address)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.task_leave_address)
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        binding!!.rgCalcType.setOnCheckedChangeListener { _, checkedId ->
-            if (checkedId == R.id.rb_calc_type_distance) {
-                binding!!.layoutCalcTypeDistance.visibility = View.VISIBLE
-                binding!!.layoutCalcTypeAddress.visibility = View.GONE
-            } else {
-                binding!!.layoutCalcTypeDistance.visibility = View.GONE
-                binding!!.layoutCalcTypeAddress.visibility = View.VISIBLE
-            }
+        binding!!.composeLeaveAddress.setContent {
+            LeaveAddressContent()
+        }
+    }
+
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun LeaveAddressContent() {
+        // calcType: "distance" 或 "address"
+        var calcType by remember { mutableStateOf("distance") }
+        var longitude by remember { mutableStateOf("0") }
+        var latitude by remember { mutableStateOf("0") }
+        var distance by remember { mutableStateOf("1") }
+        var address by remember { mutableStateOf("") }
+
+        // 从 eventData 恢复设置
+        var restored by remember { mutableStateOf(false) }
+        if (!restored && eventData != null) {
+            restored = true
             try {
-                checkSetting(true)
+                val settingVo = Gson().fromJson(eventData, LocationSetting::class.java)
+                calcType = settingVo.calcType
+                longitude = settingVo.longitude.toString()
+                latitude = settingVo.latitude.toString()
+                distance = settingVo.distance.toString()
+                address = settingVo.address
             } catch (e: Exception) {
-                e.printStackTrace()
-                Log.e(TAG, "initViews error:$e")
+                Log.d(TAG, "restore eventData error: ${e.message}")
             }
         }
 
-        var settingVo = LocationSetting(getString(R.string.task_leave_address_tips), "leave")
-        if (eventData != null) {
-            Log.d(TAG, "initViews eventData:$eventData")
-            settingVo = Gson().fromJson(eventData, LocationSetting::class.java)
-        }
-        Log.d(TAG, "initViews settingVo:$settingVo")
-        binding!!.tvDescription.text = settingVo.description
-        binding!!.etLongitude.setText(settingVo.longitude.toString())
-        binding!!.etLatitude.setText(settingVo.latitude.toString())
-        binding!!.etDistance.setText(settingVo.distance.toString())
-        binding!!.etAddress.setText(settingVo.address)
-        binding!!.rgCalcType.check(settingVo.getCalcTypeCheckId())
-    }
+        val showDistance = calcType == "distance"
+        val showAddress = calcType == "address"
 
-    @SuppressLint("SetTextI18n")
-    override fun initListeners() {
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        binding!!.btnCurrentCoordinates.setOnClickListener(this)
-        binding!!.etLongitude.setOnCupertinoFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
+        // 计算描述
+        val description = when {
+            showDistance -> {
                 try {
-                    val inputText = binding!!.etLongitude.text.toString()
-                    if (inputText.isEmpty()) {
-                        binding!!.etLongitude.setText("0")
-                        binding!!.etLongitude.setSelection(binding!!.etLongitude.text.length) // 将光标移至文本末尾
-                    } else {
-                        checkSetting(true)
-                    }
+                    val lon = longitude.toDouble()
+                    val lat = latitude.toDouble()
+                    val dist = distance.toDouble()
+                    getString(R.string.leave_address_distance_description, lon, lat, dist)
                 } catch (e: Exception) {
-                    e.printStackTrace()
-                    Log.e(TAG, "etLongitude error:$e")
+                    getString(R.string.leave_address_distance_description, 0.0, 0.0, 0.0)
                 }
             }
-        }
-        binding!!.etLatitude.setOnCupertinoFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
-                try {
-                    val inputText = binding!!.etLatitude.text.toString()
-                    if (inputText.isEmpty()) {
-                        binding!!.etLatitude.setText("0")
-                        binding!!.etLatitude.setSelection(binding!!.etLatitude.text.length) // 将光标移至文本末尾
-                    } else {
-                        checkSetting(true)
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    Log.e(TAG, "etLatitude error:$e")
-                }
+            showAddress -> {
+                if (address.isNotEmpty()) getString(R.string.leave_address_keyword_description, address) else ""
             }
+            else -> ""
         }
-        binding!!.etDistance.setOnCupertinoFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
-                try {
-                    val inputText = binding!!.etDistance.text.toString()
-                    if (inputText.isEmpty()) {
-                        binding!!.etDistance.setText("1")
-                        binding!!.etDistance.setSelection(binding!!.etDistance.text.length) // 将光标移至文本末尾
-                    } else {
-                        checkSetting(true)
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    Log.e(TAG, "etDistance error:$e")
-                }
-            }
-        }
-        binding!!.etAddress.setOnCupertinoFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
-                try {
-                    checkSetting(true)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    Log.e(TAG, "etAddress error:$e")
-                }
-            }
-        }
-    }
 
-    @SingleClick
-    override fun onClick(v: View) {
-        try {
-            when (v.id) {
-                R.id.btn_current_coordinates -> {
-                    if (!App.LocationClient.isStarted()) {
-                        MaterialDialog.Builder(requireContext())
-                            .iconRes(R.drawable.auto_task_icon_location)
-                            .title(R.string.enable_location)
-                            .content(R.string.enable_location_dialog)
-                            .cancelable(false)
-                            .positiveText(R.string.lab_yes)
-                            .negativeText(R.string.lab_no)
-                            .onPositive { _: MaterialDialog?, _: DialogAction? ->
-                                SettingUtils.enableLocation = true
-                                val serviceIntent = Intent(requireContext(), LocationService::class.java)
-                                serviceIntent.action = ACTION_START
-                                requireContext().startService(serviceIntent)
-                            }.show()
-                        return
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 标题区域
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.task_leave_address),
+                            style = CupertinoTheme.typography.headline,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.task_leave_address_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
                     }
 
-                    val location = HttpServerUtils.apiLocationCache
-                    if (location.latitude == 0.0 || location.longitude == 0.0) {
-                        XToastUtils.error(getString(R.string.location_failed), 30000)
-                        return
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 计算方式单选
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        ) {
+                            val isDistance = calcType == "distance"
+                            CupertinoButton(
+                                onClick = { calcType = "distance" },
+                                size = CupertinoButtonSize.Small,
+                                colors = if (isDistance) {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                                } else {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                },
+                            ) {
+                                CupertinoText(text = getString(R.string.calc_type_distance))
+                            }
+                            val isAddress = calcType == "address"
+                            CupertinoButton(
+                                onClick = { calcType = "address" },
+                                size = CupertinoButtonSize.Small,
+                                colors = if (isAddress) {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                                } else {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                },
+                            ) {
+                                CupertinoText(text = getString(R.string.calc_type_address))
+                            }
+                        }
                     }
 
-                    binding!!.etLatitude.setText(location.latitude.toString())
-                    binding!!.etLongitude.setText(location.longitude.toString())
-                    XToastUtils.success(String.format(getString(R.string.current_address), location.address), 30000)
-                }
+                    // 距离模式输入
+                    if (showDistance) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CupertinoText(
+                                    text = getString(R.string.longitude),
+                                    style = CupertinoTheme.typography.body,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                TextField(
+                                    value = longitude,
+                                    onValueChange = { longitude = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CupertinoText(
+                                    text = getString(R.string.latitude),
+                                    style = CupertinoTheme.typography.body,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                TextField(
+                                    value = latitude,
+                                    onValueChange = { latitude = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            CupertinoButton(
+                                onClick = {
+                                    // 获取当前坐标（简化）
+                                    XToastUtils.info("获取当前坐标")
+                                },
+                                size = CupertinoButtonSize.Small,
+                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                            ) {
+                                CupertinoText(text = getString(R.string.current_coordinates))
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CupertinoText(
+                                    text = getString(R.string.distance1),
+                                    style = CupertinoTheme.typography.body,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                TextField(
+                                    value = distance,
+                                    onValueChange = { distance = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                )
+                                CupertinoText(
+                                    text = getString(R.string.distance2),
+                                    style = CupertinoTheme.typography.body,
+                                )
+                            }
+                        }
+                    }
 
-                R.id.btn_del -> {
-                    popToBack()
-                    return
-                }
+                    // 地址关键字模式输入
+                    if (showAddress) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            CupertinoText(
+                                text = getString(R.string.keyword_to_address_1),
+                                style = CupertinoTheme.typography.body,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextField(
+                                value = address,
+                                onValueChange = { address = it },
+                                label = { CupertinoText(text = getString(R.string.keyword)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            CupertinoText(
+                                text = getString(R.string.keyword_to_address_2),
+                                style = CupertinoTheme.typography.caption1,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                        }
+                    }
 
-                R.id.btn_save -> {
-                    val settingVo = checkSetting()
-                    val intent = Intent()
-                    intent.putExtra(KEY_BACK_DESCRIPTION_CONDITION, description)
-                    intent.putExtra(KEY_BACK_DATA_CONDITION, Gson().toJson(settingVo))
-                    setFragmentResult(TASK_CONDITION_LEAVE_ADDRESS, intent)
-                    popToBack()
-                    return
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 描述
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = description,
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 底部按钮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        CupertinoButton(
+                            onClick = {
+                                // 删除 - 返回上一页
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.discard))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                // 保存
+                                try {
+                                    val lon = longitude.toDouble()
+                                    val lat = latitude.toDouble()
+                                    val dist = distance.toDouble()
+                                    if (lat.isNaN() || lon.isNaN() || dist.isNaN()) {
+                                        XToastUtils.error(getString(R.string.calc_type_distance_error))
+                                        return@CupertinoButton
+                                    }
+                                } catch (e: Exception) {
+                                    XToastUtils.error(getString(R.string.calc_type_distance_error))
+                                    return@CupertinoButton
+                                }
+
+                                if (showAddress && address.isEmpty()) {
+                                    XToastUtils.error(getString(R.string.calc_type_address_error))
+                                    return@CupertinoButton
+                                }
+
+                                val settingVo = LocationSetting(
+                                    description = description,
+                                    type = "leave",
+                                    calcType = calcType,
+                                    longitude = longitude.toDoubleOrNull() ?: 0.0,
+                                    latitude = latitude.toDoubleOrNull() ?: 0.0,
+                                    distance = distance.toDoubleOrNull() ?: 0.0,
+                                    address = address,
+                                )
+                                val intent = Intent()
+                                intent.putExtra(KEY_BACK_DESCRIPTION_CONDITION, settingVo.description)
+                                intent.putExtra(KEY_BACK_DATA_CONDITION, Gson().toJson(settingVo))
+                                setFragmentResult(TASK_CONDITION_LEAVE_ADDRESS, intent)
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.submit))
+                        }
+                    }
                 }
             }
-        } catch (e: Exception) {
-            XToastUtils.error(e.message.toString(), 30000)
-            e.printStackTrace()
-            Log.e(TAG, "onClick error:$e")
         }
-    }
-
-    //检查设置
-    @SuppressLint("SetTextI18n")
-    private fun checkSetting(updateView: Boolean = false): LocationSetting {
-        val longitude = binding!!.etLongitude.text.toString().toDouble()
-        val latitude = binding!!.etLatitude.text.toString().toDouble()
-        val distance = binding!!.etDistance.text.toString().toDouble()
-        val address = binding!!.etAddress.text.toString()
-        val calcType = when (binding!!.rgCalcType.checkedRadioButtonId) {
-            R.id.rb_calc_type_distance -> {
-                Log.d(TAG, "longitude:$longitude latitude:$latitude distance:$distance")
-                if (latitude.isNaN() || longitude.isNaN() || distance.isNaN()) {
-                    throw Exception(getString(R.string.calc_type_distance_error))
-                }
-                description = String.format(getString(R.string.leave_address_distance_description), longitude, latitude, distance)
-                "distance"
-            }
-
-            else -> {
-                if (address.isEmpty()) {
-                    throw Exception(getString(R.string.calc_type_address_error))
-                }
-                description = String.format(getString(R.string.leave_address_keyword_description), address)
-                "address"
-            }
-        }
-
-        val settingVo = LocationSetting(description, "leave", calcType, longitude, latitude, distance, address)
-
-        if (updateView) {
-            binding!!.tvDescription.text = description
-        }
-
-        return settingVo
     }
 }

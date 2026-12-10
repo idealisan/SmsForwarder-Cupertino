@@ -1,6 +1,5 @@
 package cn.ppps.forwarder.entity.condition
 
-import cn.ppps.forwarder.R
 import java.io.Serializable
 
 data class LocationSetting(
@@ -11,14 +10,4 @@ data class LocationSetting(
     var latitude: Double = 0.0, //纬度
     var distance: Double = 0.0, //距离
     var address: String = "", //地址
-) : Serializable {
-
-    fun getCalcTypeCheckId(): Int {
-        return when (calcType) {
-            "distance" -> R.id.rb_calc_type_distance
-            "address" -> R.id.rb_calc_type_address
-            else -> R.id.rb_calc_type_distance
-        }
-    }
-
-}
+) : Serializable {}
