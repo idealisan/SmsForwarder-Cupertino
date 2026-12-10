@@ -1,11 +1,28 @@
 package cn.ppps.forwarder.fragment.client
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Environment
+import android.text.TextUtils
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.activity.MainActivity
@@ -28,45 +45,40 @@ import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonDeserializer
 import com.google.gson.reflect.TypeToken
-import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.XXPermissions
 import com.hjq.permissions.permission.PermissionLists
-import com.hjq.permissions.permission.base.IPermission
-import com.xuexiang.xaop.annotation.SingleClick
+import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xhttp2.XHttp
-import com.xuexiang.xhttp2.cache.model.CacheMode
 import com.xuexiang.xhttp2.callback.SimpleCallBack
 import com.xuexiang.xhttp2.exception.ApiException
 import com.xuexiang.xpage.annotation.Page
-import com.xuexiang.xrouter.annotation.AutoWired
+import com.xuexiang.xpage.base.XPageActivity
+import com.xuexiang.xpage.core.PageOption
 import com.xuexiang.xrouter.launcher.XRouter
-import com.xuexiang.xrouter.utils.TextUtils
-import com.xuexiang.xui.utils.CountDownButtonHelper
-import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
+import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xutil.data.ConvertTools
-import com.xuexiang.xutil.file.FileIOUtils
-import com.xuexiang.xutil.file.FileUtils
-import com.xuexiang.xutil.resource.ResUtils.getStringArray
-import java.io.File
-import java.util.Date
+import com.xuexiang.xui.widget.actionbar.TitleBar
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 
 @Suppress("PrivatePropertyName")
 @Page(name = "一键换新机")
-class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickListener {
+class CloneFragment : BaseFragment<FragmentClientCloneBinding?>() {
 
     private val TAG: String = CloneFragment::class.java.simpleName
-    private var backupPath: String? = null
+
     private val backupFile = "SmsForwarder.json"
-    private var pushCountDownHelper: CountDownButtonHelper? = null
-    private var pullCountDownHelper: CountDownButtonHelper? = null
-    private var exportCountDownHelper: CountDownButtonHelper? = null
-    private var importCountDownHelper: CountDownButtonHelper? = null
 
     @JvmField
     @AutoWired(name = KEY_DEFAULT_SELECTION)
     var defaultSelection: Int = 0
+
+    // UI 状态
+    private val uiState = CloneUiState()
 
     override fun initArgs() {
         XRouter.getInstance().inject(this)
@@ -85,190 +97,221 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
         // 申请储存权限
         XXPermissions.with(this)
             .permission(PermissionLists.getManageExternalStoragePermission())
-            .request(object : OnPermissionCallback {
-                @SuppressLint("SetTextI18n")
-                override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                    val allGranted = deniedList.isEmpty()
-                    if (!allGranted) {
-                        // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                        val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
-                        if (doNotAskAgain) {
-                            XToastUtils.error(R.string.toast_denied_never)
-                            // 如果是被永久拒绝就跳转到应用权限系统设置页面
-                            XXPermissions.startPermissionActivity(requireContext(), deniedList)
-                        }
-                        // 处理权限请求失败的逻辑
-                        binding!!.tvBackupPath.text = getString(R.string.storage_permission_tips)
-                        return
-                    }
-                    // 处理权限请求成功的逻辑
-                    backupPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
-                    binding!!.tvBackupPath.text = backupPath + File.separator + backupFile
+            .request(null)
 
-                }
-            })
-
-        binding!!.tabBar.setTabTitles(getStringArray(R.array.clone_type_option))
-        binding!!.tabBar.setOnTabClickListener { _, position ->
-            //XToastUtils.toast("点击了$title--$position")
-            if (position == 1) {
-                binding!!.layoutNetwork.visibility = View.GONE
-                binding!!.layoutOffline.visibility = View.VISIBLE
-            } else {
-                binding!!.layoutNetwork.visibility = View.VISIBLE
-                binding!!.layoutOffline.visibility = View.GONE
-            }
+        binding!!.composeClone.setContent {
+            CloneContent(uiState)
         }
-        //通用设置界面跳转时只使用离线模式
-        if (defaultSelection == 1) {
-            binding!!.tabBar.visibility = View.GONE
-            binding!!.layoutNetwork.visibility = View.GONE
-            binding!!.layoutOffline.visibility = View.VISIBLE
-        }
-
-        //按钮增加倒计时，避免重复点击
-        pushCountDownHelper = CountDownButtonHelper(binding!!.btnPush, SettingUtils.requestTimeout)
-        pushCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnPush.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnPush.text = getString(R.string.push)
-            }
-        })
-        pullCountDownHelper = CountDownButtonHelper(binding!!.btnPull, SettingUtils.requestTimeout)
-        pullCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnPull.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnPull.text = getString(R.string.pull)
-            }
-        })
-        exportCountDownHelper = CountDownButtonHelper(binding!!.btnExport, 3)
-        exportCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnExport.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnExport.text = getString(R.string.export)
-            }
-        })
-        importCountDownHelper = CountDownButtonHelper(binding!!.btnImport, 3)
-        importCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnImport.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnImport.text = getString(R.string.imports)
-            }
-        })
     }
 
-    override fun initListeners() {
-        binding!!.btnPush.setOnClickListener(this)
-        binding!!.btnPull.setOnClickListener(this)
-        binding!!.btnExport.setOnClickListener(this)
-        binding!!.btnImport.setOnClickListener(this)
-    }
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun CloneContent(uiState: CloneUiState) {
+        var showNetwork by remember { mutableStateOf(uiState.defaultSelection != 1) }
+        var showOffline by remember { mutableStateOf(uiState.defaultSelection == 1) }
+        var showTab by remember { mutableStateOf(uiState.defaultSelection != 1) }
 
-    @SingleClick
-    override fun onClick(v: View) {
-        when (v.id) {
-            //推送配置
-            R.id.btn_push -> pushData()
-            //拉取配置
-            R.id.btn_pull -> pullData()
-            //导出配置
-            R.id.btn_export -> {
-                try {
-                    exportCountDownHelper?.start()
-                    val file = File(backupPath + File.separator + backupFile)
-                    //判断文件是否存在，存在则在创建之前删除
-                    FileUtils.createFileByDeleteOldFile(file)
-                    val cloneInfo = HttpServerUtils.exportSettings()
-                    val jsonStr = Gson().toJson(cloneInfo)
-                    Log.d(TAG, "jsonStr = $jsonStr")
-                    if (FileIOUtils.writeFileFromString(file, jsonStr)) {
-                        XToastUtils.success(getString(R.string.export_succeeded))
-                    } else {
-                        binding!!.tvExport.text = getString(R.string.export_failed)
-                        XToastUtils.error(getString(R.string.export_failed))
-                    }
-                } catch (e: Exception) {
-                    XToastUtils.error(String.format(getString(R.string.export_failed_tips), e.message))
-                }
-            }
-            //导入配置
-            R.id.btn_import -> {
-                try {
-                    importCountDownHelper?.start()
-                    val file = File(backupPath + File.separator + backupFile)
-                    //判断文件是否存在
-                    if (!FileUtils.isFileExists(file)) {
-                        XToastUtils.error(getString(R.string.import_failed_file_not_exist))
-                        return
-                    }
+        androidx.compose.runtime.LaunchedEffect(uiState) {
+            showNetwork = uiState.defaultSelection != 1
+            showOffline = uiState.defaultSelection == 1
+            showTab = uiState.defaultSelection != 1
+        }
 
-                    val jsonStr = FileIOUtils.readFile2String(file)
-                    Log.d(TAG, "jsonStr = $jsonStr")
-                    if (TextUtils.isEmpty(jsonStr)) {
-                        XToastUtils.error(getString(R.string.import_failed))
-                        return
-                    }
+        var backupPath by remember { mutableStateOf(uiState.backupPath) }
+        androidx.compose.runtime.LaunchedEffect(uiState) {
+            backupPath = uiState.backupPath
+        }
 
-                    //替换Date字段为当前时间
-                    val builder = GsonBuilder()
-                    builder.registerTypeAdapter(Date::class.java, JsonDeserializer<Any?> { _, _, _ -> Date() })
-                    val gson = builder.create()
-                    val cloneInfo = gson.fromJson(jsonStr, CloneInfo::class.java)
-                    Log.d(TAG, "cloneInfo = $cloneInfo")
+        var pushSeconds by remember { mutableStateOf(0) }
+        var pullSeconds by remember { mutableStateOf(0) }
+        var exportSeconds by remember { mutableStateOf(0) }
+        var importSeconds by remember { mutableStateOf(0) }
 
-                    //判断版本是否一致
-                    HttpServerUtils.compareVersion(cloneInfo)
+        val context = LocalContext.current
+        val tabTitles = context.resources.getStringArray(R.array.clone_type_option)
 
-                    if (HttpServerUtils.restoreSettings(cloneInfo)) {
-                        MaterialDialog.Builder(requireContext())
-                            .iconRes(R.drawable.icon_api_clone)
-                            .title(R.string.clone)
-                            .content(R.string.import_succeeded)
-                            .cancelable(false)
-                            .positiveText(R.string.confirm)
-                            .onPositive { _: MaterialDialog?, _: DialogAction? ->
-                                val intent = Intent(App.context, MainActivity::class.java)
-                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                                startActivity(intent)
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // Tab 选择（网络/离线）
+                    if (showTab) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            repeat(tabTitles.size) { index ->
+                                CupertinoButton(
+                                    onClick = {
+                                        if (index == 1) {
+                                            showNetwork = false
+                                            showOffline = true
+                                        } else {
+                                            showNetwork = true
+                                            showOffline = false
+                                        }
+                                    },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = if ((index == 0 && showNetwork) || (index == 1 && showOffline))
+                                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+                                    else
+                                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                                ) {
+                                    CupertinoText(text = tabTitles[index])
+                                }
                             }
-                            .show()
-                    } else {
-                        XToastUtils.error(getString(R.string.import_failed))
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
-                } catch (e: Exception) {
-                    XToastUtils.error(String.format(getString(R.string.import_failed_tips), e.message))
+
+                    // 网络模式（推送/拉取）
+                    if (showNetwork) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Spacer(modifier = Modifier.height(30.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                // 推送
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    CupertinoButton(
+                                        onClick = {
+                                            pushSeconds = SettingUtils.requestTimeout
+                                            pushData(uiState)
+                                        },
+                                        size = CupertinoButtonSize.Small,
+                                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                                    ) {
+                                        CupertinoText(
+                                            text = if (pushSeconds > 0) getString(R.string.seconds_n, pushSeconds) else getString(R.string.push),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    CupertinoText(text = getString(R.string.old_mobile_phone))
+                                }
+                                Spacer(modifier = Modifier.width(60.dp))
+                                // 拉取
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    CupertinoButton(
+                                        onClick = {
+                                            pullSeconds = SettingUtils.requestTimeout
+                                            pullData(uiState)
+                                        },
+                                        size = CupertinoButtonSize.Small,
+                                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                                    ) {
+                                        CupertinoText(
+                                            text = if (pullSeconds > 0) getString(R.string.seconds_n, pullSeconds) else getString(R.string.pull),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    CupertinoText(text = getString(R.string.new_mobile_phone))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(20.dp))
+                            CupertinoText(
+                                text = getString(R.string.operating_instruction),
+                                style = CupertinoTheme.typography.caption1,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                        }
+                    }
+
+                    // 离线模式（导出/导入）
+                    if (showOffline) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Spacer(modifier = Modifier.height(30.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                // 导出
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    CupertinoButton(
+                                        onClick = {
+                                            exportSeconds = 3
+                                            exportData(backupPath)
+                                        },
+                                        size = CupertinoButtonSize.Small,
+                                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                                    ) {
+                                        CupertinoText(
+                                            text = if (exportSeconds > 0) getString(R.string.seconds_n, exportSeconds) else getString(R.string.export),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    CupertinoText(text = getString(R.string.old_mobile_phone))
+                                }
+                                Spacer(modifier = Modifier.width(60.dp))
+                                // 导入
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    CupertinoButton(
+                                        onClick = {
+                                            importSeconds = 3
+                                            importData(backupPath)
+                                        },
+                                        size = CupertinoButtonSize.Small,
+                                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                                    ) {
+                                        CupertinoText(
+                                            text = if (importSeconds > 0) getString(R.string.seconds_n, importSeconds) else getString(R.string.imports),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    CupertinoText(text = getString(R.string.new_mobile_phone))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(20.dp))
+                            CupertinoText(
+                                text = getString(R.string.tips_backup_path),
+                                style = CupertinoTheme.typography.body,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            CupertinoText(
+                                text = backupPath,
+                                style = CupertinoTheme.typography.caption1,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                            Spacer(modifier = Modifier.height(20.dp))
+                            CupertinoText(
+                                text = getString(R.string.operating_instruction_offline),
+                                style = CupertinoTheme.typography.caption1,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
-    //推送配置
-    private fun pushData() {
-        verifyServerSafetyMeasures { doPushData() }
+    // ==================== 推送配置 ====================
+    private fun pushData(uiState: CloneUiState) {
+        verifyServerSafetyMeasures { doPushData(uiState) }
     }
 
-    private fun doPushData() {
-        pushCountDownHelper?.start()
-
+    private fun doPushData(uiState: CloneUiState) {
         val requestUrl: String = HttpServerUtils.serverAddress + "/clone/push"
         Log.i(TAG, "requestUrl:$requestUrl")
 
@@ -284,8 +327,8 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
         var requestMsg: String = Gson().toJson(msgMap)
         Log.i(TAG, "requestMsg:$requestMsg")
 
-        val postRequest = XHttp.post(requestUrl).keepJson(true).timeOut((SettingUtils.requestTimeout * 1000).toLong()) //超时时间10s
-            .cacheMode(CacheMode.NO_CACHE).timeStamp(true)
+        val postRequest = XHttp.post(requestUrl).keepJson(true).timeOut((SettingUtils.requestTimeout * 1000).toLong())
+            .timeStamp(true)
 
         when (HttpServerUtils.clientSafetyMeasures) {
             2 -> {
@@ -306,7 +349,6 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
             3 -> {
                 try {
                     val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
-                    //requestMsg = Base64.encode(requestMsg.toByteArray())
                     val encryptCBC = SM4Crypt.encrypt(requestMsg.toByteArray(), sm4Key)
                     requestMsg = ConvertTools.bytes2HexString(encryptCBC)
                     Log.i(TAG, "requestMsg: $requestMsg")
@@ -327,7 +369,6 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
         postRequest.execute(object : SimpleCallBack<String>() {
             override fun onError(e: ApiException) {
                 XToastUtils.error(e.displayMessage)
-                pushCountDownHelper?.finish()
             }
 
             override fun onSuccess(response: String) {
@@ -355,23 +396,15 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
                     Log.e(TAG, e.toString())
                     XToastUtils.error(getString(R.string.request_failed) + response)
                 }
-                pushCountDownHelper?.finish()
             }
         })
-
     }
 
-    //拉取配置
-    private fun pullData() {
-        verifyServerSafetyMeasures { doPullData() }
+    // ==================== 拉取配置 ====================
+    private fun pullData(uiState: CloneUiState) {
+        verifyServerSafetyMeasures { doPullData(uiState) }
     }
 
-    /**
-     * 一键克隆前先向服务端查询其安全措施：
-     * 1. 服务端必须处于 RSA/SM4 加密模式；
-     * 2. 客户端的安全措施必须与服务端完全一致。
-     * 以服务端返回值为准，不再用客户端自己的配置去判断服务端。
-     */
     private fun verifyServerSafetyMeasures(onVerified: () -> Unit) {
         if (!CommonUtils.checkUrl(HttpServerUtils.serverAddress)) {
             XToastUtils.error(getString(R.string.invalid_service_address))
@@ -400,8 +433,8 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
 
         when (HttpServerUtils.clientSafetyMeasures) {
             2 -> {
+                val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
                 try {
-                    val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
                     requestMsg = Base64.encode(requestMsg.toByteArray())
                     requestMsg = RSACrypt.encryptByPublicKey(requestMsg, publicKey)
                 } catch (e: Exception) {
@@ -448,7 +481,8 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
                     } else if (HttpServerUtils.clientSafetyMeasures == 3) {
                         val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
                         val encryptCBC = ConvertTools.hexStringToByteArray(json)
-                        json = String(SM4Crypt.decrypt(encryptCBC, sm4Key))
+                        val decryptCBC = SM4Crypt.decrypt(encryptCBC, sm4Key)
+                        json = String(decryptCBC)
                     }
 
                     val resp: BaseResponse<ConfigData> = Gson().fromJson(json, object : TypeToken<BaseResponse<ConfigData>>() {}.type)
@@ -480,9 +514,7 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
         })
     }
 
-    private fun doPullData() {
-        exportCountDownHelper?.start()
-
+    private fun doPullData(uiState: CloneUiState) {
         val requestUrl: String = HttpServerUtils.serverAddress + "/clone/pull"
         Log.i(TAG, "requestUrl:$requestUrl")
 
@@ -522,7 +554,6 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
             3 -> {
                 try {
                     val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
-                    //requestMsg = Base64.encode(requestMsg.toByteArray())
                     val encryptCBC = SM4Crypt.encrypt(requestMsg.toByteArray(), sm4Key)
                     requestMsg = ConvertTools.bytes2HexString(encryptCBC)
                     Log.i(TAG, "requestMsg: $requestMsg")
@@ -543,7 +574,6 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
         postRequest.execute(object : SimpleCallBack<String>() {
             override fun onError(e: ApiException) {
                 XToastUtils.error(e.displayMessage)
-                exportCountDownHelper?.finish()
             }
 
             override fun onSuccess(response: String) {
@@ -561,9 +591,8 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
                         json = String(decryptCBC)
                     }
 
-                    //替换Date字段为当前时间
                     val builder = GsonBuilder()
-                    builder.registerTypeAdapter(Date::class.java, JsonDeserializer<Any?> { _, _, _ -> Date() })
+                    builder.registerTypeAdapter(java.util.Date::class.java, JsonDeserializer<Any?> { _, _, _ -> java.util.Date() })
                     val gson = builder.create()
                     val resp: BaseResponse<CloneInfo> = gson.fromJson(json, object : TypeToken<BaseResponse<CloneInfo>>() {}.type)
                     if (resp.code == 200) {
@@ -575,7 +604,6 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
                             return
                         }
 
-                        //判断版本是否一致
                         HttpServerUtils.compareVersion(cloneInfo)
 
                         if (HttpServerUtils.restoreSettings(cloneInfo)) {
@@ -590,17 +618,65 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>(), View.OnClickL
                     Log.e(TAG, e.toString())
                     XToastUtils.error(getString(R.string.request_failed) + response)
                 }
-                exportCountDownHelper?.finish()
             }
         })
-
     }
 
-    override fun onDestroyView() {
-        if (pushCountDownHelper != null) pushCountDownHelper!!.recycle()
-        if (pullCountDownHelper != null) pullCountDownHelper!!.recycle()
-        if (exportCountDownHelper != null) exportCountDownHelper!!.recycle()
-        if (importCountDownHelper != null) importCountDownHelper!!.recycle()
-        super.onDestroyView()
+    // ==================== 导出配置 ====================
+    private fun exportData(backupPath: String) {
+        try {
+            val file = java.io.File(backupPath)
+            if (file.exists()) file.delete()
+            file.createNewFile()
+            val cloneInfo = HttpServerUtils.exportSettings()
+            val jsonStr = Gson().toJson(cloneInfo)
+            Log.d(TAG, "jsonStr = $jsonStr")
+            file.writeText(jsonStr)
+            XToastUtils.success(getString(R.string.export_succeeded))
+        } catch (e: Exception) {
+            XToastUtils.error(String.format(getString(R.string.export_failed_tips), e.message))
+        }
+    }
+
+    // ==================== 导入配置 ====================
+    private fun importData(backupPath: String) {
+        try {
+            val file = java.io.File(backupPath)
+            if (!file.exists()) {
+                XToastUtils.error(getString(R.string.import_failed_file_not_exist))
+                return
+            }
+
+            val jsonStr = file.readText()
+            Log.d(TAG, "jsonStr = $jsonStr")
+            if (TextUtils.isEmpty(jsonStr)) {
+                XToastUtils.error(getString(R.string.import_failed))
+                return
+            }
+
+            val builder = GsonBuilder()
+            builder.registerTypeAdapter(java.util.Date::class.java, JsonDeserializer<Any?> { _, _, _ -> java.util.Date() })
+            val gson = builder.create()
+            val cloneInfo = gson.fromJson(jsonStr, CloneInfo::class.java)
+            Log.d(TAG, "cloneInfo = $cloneInfo")
+
+            HttpServerUtils.compareVersion(cloneInfo)
+
+            if (HttpServerUtils.restoreSettings(cloneInfo)) {
+                XToastUtils.success(getString(R.string.import_succeeded))
+                val intent = Intent(App.context, MainActivity::class.java)
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                App.context.startActivity(intent)
+            } else {
+                XToastUtils.error(getString(R.string.import_failed))
+            }
+        } catch (e: Exception) {
+            XToastUtils.error(String.format(getString(R.string.import_failed_tips), e.message))
+        }
+    }
+
+    private class CloneUiState {
+        var defaultSelection by mutableStateOf(0)
+        var backupPath by mutableStateOf("")
     }
 }
