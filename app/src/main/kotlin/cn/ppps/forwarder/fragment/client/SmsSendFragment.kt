@@ -1,34 +1,65 @@
 package cn.ppps.forwarder.fragment.client
 
-import android.annotation.SuppressLint
+import android.text.TextUtils
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentClientSmsSendBinding
 import cn.ppps.forwarder.server.model.BaseResponse
 import cn.ppps.forwarder.server.model.ConfigData
-import cn.ppps.forwarder.utils.*
+import cn.ppps.forwarder.utils.Base64
+import cn.ppps.forwarder.utils.EVENT_KEY_PHONE_NUMBERS
+import cn.ppps.forwarder.utils.EVENT_KEY_SIM_SLOT
+import cn.ppps.forwarder.utils.HttpServerUtils
+import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.RSACrypt
+import cn.ppps.forwarder.utils.SM4Crypt
+import cn.ppps.forwarder.utils.SettingUtils
+import cn.ppps.forwarder.utils.XToastUtils
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import com.jeremyliao.liveeventbus.LiveEventBus
-import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xhttp2.XHttp
 import com.xuexiang.xhttp2.callback.SimpleCallBack
 import com.xuexiang.xhttp2.exception.ApiException
 import com.xuexiang.xpage.annotation.Page
-import com.xuexiang.xrouter.utils.TextUtils
-import com.xuexiang.xui.utils.CountDownButtonHelper
+import com.xuexiang.xrouter.utils.TextUtils as XRouterTextUtils
 import com.xuexiang.xui.widget.actionbar.TitleBar
 import com.xuexiang.xutil.data.ConvertTools
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoSwitch
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 
 @Suppress("PrivatePropertyName")
 @Page(name = "远程发短信")
-class SmsSendFragment : BaseFragment<FragmentClientSmsSendBinding?>(), View.OnClickListener {
+class SmsSendFragment : BaseFragment<FragmentClientSmsSendBinding?>() {
 
     private val TAG: String = SmsSendFragment::class.java.simpleName
-    private var mCountDownHelper: CountDownButtonHelper? = null
+
+    // UI 状态持有器，供 Fragment 与 Compose 之间共享
+    private val uiState = SmsSendUiState()
 
     override fun viewBindingInflate(
         inflater: LayoutInflater,
@@ -38,166 +69,303 @@ class SmsSendFragment : BaseFragment<FragmentClientSmsSendBinding?>(), View.OnCl
     }
 
     override fun initTitle(): TitleBar? {
-        return super.initTitle()!!.setImmersive(false).setTitle(R.string.api_sms_send)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.api_sms_send)
+        return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
-    @SuppressLint("SetTextI18n")
     override fun initViews() {
-        //发送按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnSubmit, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnSubmit.text = String.format(getString(R.string.seconds_n), time)
+        // 卡槽信息
+        val serverConfigStr = HttpServerUtils.serverConfig
+        if (TextUtils.isEmpty(serverConfigStr).not()) {
+            val serverConfig: ConfigData = Gson().fromJson(serverConfigStr, object : TypeToken<ConfigData>() {}.type)
+            uiState.sim1Label.value = "SIM1：${serverConfig.extraSim1}"
+            uiState.sim2Label.value = "SIM2：${serverConfig.extraSim2}"
+        }
+
+        // LiveEventBus 监听：SIM 卡槽
+        LiveEventBus.get(EVENT_KEY_SIM_SLOT, Int::class.java).observeForever { value: Int ->
+            uiState.simSlot.value = value
+        }
+
+        // LiveEventBus 监听：手机号码
+        LiveEventBus.get(EVENT_KEY_PHONE_NUMBERS, String::class.java).observeForever { value: String ->
+            uiState.phoneNumbers.value = value
+        }
+
+        binding!!.composeSmsSend.setContent {
+            SmsContent(uiState)
+        }
+    }
+
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun SmsContent(uiState: SmsSendUiState) {
+        var simSlot by remember { mutableStateOf<Int>(uiState.simSlot.value) }
+        var phoneNumbers by remember { mutableStateOf<String>(uiState.phoneNumbers.value) }
+        var msgContent by remember { mutableStateOf<String>(uiState.msgContent.value) }
+        var countDownSeconds by remember { mutableStateOf(0) }
+
+        // 同步 uiState 变化到本地状态
+        androidx.compose.runtime.LaunchedEffect(uiState) {
+            simSlot = uiState.simSlot.value
+            phoneNumbers = uiState.phoneNumbers.value
+            msgContent = uiState.msgContent.value
+        }
+
+        // 倒计时
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (countDownSeconds > 0) {
+                var remaining = countDownSeconds
+                while (remaining > 0) {
+                    Thread.sleep(1000)
+                    remaining--
+                    countDownSeconds = remaining
+                }
+            }
+        }
+
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // 手机图标（用文本符号代替）
+                    CupertinoText(
+                        text = "📱",
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // SIM 卡槽选择
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.sim_slot),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CupertinoSwitch(
+                                checked = simSlot == 1,
+                                onCheckedChange = {
+                                    simSlot = 1
+                                    uiState.simSlot.value = 1
+                                },
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            CupertinoText(
+                                text = uiState.sim1Label.value,
+                                style = CupertinoTheme.typography.body,
+                            )
+                            Spacer(modifier = Modifier.width(24.dp))
+                            CupertinoSwitch(
+                                checked = simSlot == 2,
+                                onCheckedChange = {
+                                    simSlot = 2
+                                    uiState.simSlot.value = 2
+                                },
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            CupertinoText(
+                                text = uiState.sim2Label.value,
+                                style = CupertinoTheme.typography.body,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 手机号码
+                    fieldRow(label = getString(R.string.phone_numbers), value = phoneNumbers, onChange = { phoneNumbers = it }, hint = getString(R.string.phone_numbers_hint))
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 短信内容
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.msg_content),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        BasicTextField(
+                            value = msgContent,
+                            onValueChange = { newValue: String -> msgContent = newValue },
+                            modifier = Modifier.fillMaxWidth().height(120.dp),
+                            singleLine = false,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 发送按钮
+                    CupertinoButton(
+                        onClick = {
+                            val phoneNumbersVal = phoneNumbers.trim()
+                            val phoneRegex = getString(R.string.phone_numbers_regex).toRegex()
+                            if (!phoneRegex.matches(phoneNumbersVal)) {
+                                XToastUtils.error(getString(R.string.phone_numbers_error))
+                                return@CupertinoButton
+                            }
+
+                            val msgContentVal = msgContent.trim()
+                            val msgRegex = getString(R.string.msg_content_regex).toRegex()
+                            if (!msgRegex.matches(msgContentVal)) {
+                                XToastUtils.error(getString(R.string.msg_content_error))
+                                return@CupertinoButton
+                            }
+
+                            countDownSeconds = SettingUtils.requestTimeout
+                            sendSms(simSlot, phoneNumbersVal, msgContentVal)
+                        },
+                        size = CupertinoButtonSize.Small,
+                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                    ) {
+                        CupertinoText(
+                            text = if (countDownSeconds > 0) getString(R.string.seconds_n, countDownSeconds) else getString(R.string.send),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun fieldRow(
+        label: String,
+        value: String,
+        onChange: (String) -> Unit,
+        hint: String,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            CupertinoText(
+                text = label,
+                style = CupertinoTheme.typography.body,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            CupertinoText(
+                text = hint,
+                style = CupertinoTheme.typography.caption1,
+                color = CupertinoTheme.colorScheme.secondaryLabel,
+            )
+        }
+    }
+
+    private fun sendSms(simSlot: Int, phoneNumbers: String, msgContent: String) {
+        val requestUrl: String = HttpServerUtils.serverAddress + "/sms/send"
+        Log.i(TAG, "requestUrl:$requestUrl")
+
+        val msgMap: MutableMap<String, Any> = mutableMapOf()
+        val timestamp = System.currentTimeMillis()
+        msgMap["timestamp"] = timestamp
+        val clientSignKey = HttpServerUtils.clientSignKey
+        if (TextUtils.isEmpty(clientSignKey).not()) {
+            msgMap["sign"] = HttpServerUtils.calcSign(timestamp.toString(), clientSignKey)
+        }
+
+        val dataMap: MutableMap<String, Any> = mutableMapOf()
+        dataMap["sim_slot"] = simSlot
+        dataMap["phone_numbers"] = phoneNumbers
+        dataMap["msg_content"] = msgContent
+        msgMap["data"] = dataMap
+
+        var requestMsg: String = Gson().toJson(msgMap)
+        Log.i(TAG, "requestMsg:$requestMsg")
+
+        val postRequest = XHttp.post(requestUrl).keepJson(true).timeStamp(true)
+
+        when (HttpServerUtils.clientSafetyMeasures) {
+            2 -> {
+                try {
+                    val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
+                    requestMsg = Base64.encode(requestMsg.toByteArray())
+                    requestMsg = RSACrypt.encryptByPublicKey(requestMsg, publicKey)
+                    Log.i(TAG, "requestMsg: $requestMsg")
+                } catch (e: Exception) {
+                    XToastUtils.error(getString(R.string.request_failed) + e.message)
+                    e.printStackTrace()
+                    Log.e(TAG, e.toString())
+                    return
+                }
+                postRequest.upString(requestMsg)
             }
 
-            override fun onFinished() {
-                binding!!.btnSubmit.text = getString(R.string.send)
+            3 -> {
+                try {
+                    val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
+                    val encryptCBC = SM4Crypt.encrypt(requestMsg.toByteArray(), sm4Key)
+                    requestMsg = ConvertTools.bytes2HexString(encryptCBC)
+                    Log.i(TAG, "requestMsg: $requestMsg")
+                } catch (e: Exception) {
+                    XToastUtils.error(getString(R.string.request_failed) + e.message)
+                    e.printStackTrace()
+                    Log.e(TAG, e.toString())
+                    return
+                }
+                postRequest.upString(requestMsg)
+            }
+
+            else -> {
+                postRequest.upJson(requestMsg)
+            }
+        }
+
+        postRequest.execute(object : SimpleCallBack<String>() {
+            override fun onError(e: ApiException) {
+                XToastUtils.error(e.displayMessage)
+            }
+
+            override fun onSuccess(response: String) {
+                Log.i(TAG, response)
+                try {
+                    var json = response
+                    if (HttpServerUtils.clientSafetyMeasures == 2) {
+                        val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
+                        json = RSACrypt.decryptByPublicKey(json, publicKey)
+                        json = String(Base64.decode(json))
+                    } else if (HttpServerUtils.clientSafetyMeasures == 3) {
+                        val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
+                        val encryptCBC = ConvertTools.hexStringToByteArray(json)
+                        val decryptCBC = SM4Crypt.decrypt(encryptCBC, sm4Key)
+                        json = String(decryptCBC)
+                    }
+                    val resp: BaseResponse<String> = Gson().fromJson(json, object : TypeToken<BaseResponse<String>>() {}.type)
+                    if (resp.code == 200) {
+                        XToastUtils.success(getString(R.string.request_succeeded))
+                    } else {
+                        XToastUtils.error(getString(R.string.request_failed) + resp.msg)
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    Log.e(TAG, e.toString())
+                    XToastUtils.error(getString(R.string.request_failed) + response)
+                }
             }
         })
-
-        //卡槽信息
-        val serverConfigStr = HttpServerUtils.serverConfig
-        if (!TextUtils.isEmpty(serverConfigStr)) {
-            val serverConfig: ConfigData = Gson().fromJson(serverConfigStr, object : TypeToken<ConfigData>() {}.type)
-            binding!!.rbSimSlot1.text = "SIM1：" + serverConfig.extraSim1
-            binding!!.rbSimSlot2.text = "SIM2：" + serverConfig.extraSim2
-        }
     }
 
-    override fun initListeners() {
-        binding!!.btnSubmit.setOnClickListener(this)
-        LiveEventBus.get(EVENT_KEY_SIM_SLOT, Int::class.java).observeSticky(this) { value: Int ->
-            binding!!.rgSimSlot.check(if (value == 1) R.id.rb_sim_slot_2 else R.id.rb_sim_slot_1)
-        }
-        LiveEventBus.get(EVENT_KEY_PHONE_NUMBERS, String::class.java).observeSticky(this) { value: String ->
-            binding!!.etPhoneNumbers.setText(value)
-        }
+    private class SmsSendUiState {
+        val simSlot = mutableStateOf(1)
+        val sim1Label = mutableStateOf("SIM1")
+        val sim2Label = mutableStateOf("SIM2")
+        val phoneNumbers = mutableStateOf("")
+        val msgContent = mutableStateOf("")
     }
-
-    @SingleClick
-    override fun onClick(v: View) {
-        when (v.id) {
-            R.id.btn_submit -> {
-                val requestUrl: String = HttpServerUtils.serverAddress + "/sms/send"
-                Log.i(TAG, "requestUrl:$requestUrl")
-
-                val msgMap: MutableMap<String, Any> = mutableMapOf()
-                val timestamp = System.currentTimeMillis()
-                msgMap["timestamp"] = timestamp
-                val clientSignKey = HttpServerUtils.clientSignKey
-                if (!TextUtils.isEmpty(clientSignKey)) {
-                    msgMap["sign"] = HttpServerUtils.calcSign(timestamp.toString(), clientSignKey)
-                }
-
-                val phoneNumbers = binding!!.etPhoneNumbers.text.toString()
-                val phoneRegex = getString(R.string.phone_numbers_regex).toRegex()
-                if (!phoneRegex.matches(phoneNumbers)) {
-                    XToastUtils.error(getString(R.string.phone_numbers_error))
-                    return
-                }
-
-                val msgContent = binding!!.etMsgContent.text.toString()
-                val msgRegex = getString(R.string.msg_content_regex).toRegex()
-                if (!msgRegex.matches(msgContent)) {
-                    XToastUtils.error(getString(R.string.msg_content_error))
-                    return
-                }
-
-                val dataMap: MutableMap<String, Any> = mutableMapOf()
-                dataMap["sim_slot"] = if (binding!!.rgSimSlot.checkedRadioButtonId == R.id.rb_sim_slot_2) 2 else 1
-                dataMap["phone_numbers"] = phoneNumbers
-                dataMap["msg_content"] = msgContent
-                msgMap["data"] = dataMap
-
-                var requestMsg: String = Gson().toJson(msgMap)
-                Log.i(TAG, "requestMsg:$requestMsg")
-
-                val postRequest = XHttp.post(requestUrl).keepJson(true).timeStamp(true)
-
-                when (HttpServerUtils.clientSafetyMeasures) {
-                    2 -> {
-                        val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
-                        try {
-                            requestMsg = Base64.encode(requestMsg.toByteArray())
-                            requestMsg = RSACrypt.encryptByPublicKey(requestMsg, publicKey)
-                            Log.i(TAG, "requestMsg: $requestMsg")
-                        } catch (e: Exception) {
-                            XToastUtils.error(getString(R.string.request_failed) + e.message)
-                            e.printStackTrace()
-                            Log.e(TAG, e.toString())
-                            return
-                        }
-                        postRequest.upString(requestMsg)
-                    }
-
-                    3 -> {
-                        try {
-                            val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
-                            //requestMsg = Base64.encode(requestMsg.toByteArray())
-                            val encryptCBC = SM4Crypt.encrypt(requestMsg.toByteArray(), sm4Key)
-                            requestMsg = ConvertTools.bytes2HexString(encryptCBC)
-                            Log.i(TAG, "requestMsg: $requestMsg")
-                        } catch (e: Exception) {
-                            XToastUtils.error(getString(R.string.request_failed) + e.message)
-                            e.printStackTrace()
-                            Log.e(TAG, e.toString())
-                            return
-                        }
-                        postRequest.upString(requestMsg)
-                    }
-
-                    else -> {
-                        postRequest.upJson(requestMsg)
-                    }
-                }
-
-                mCountDownHelper?.start()
-                postRequest.execute(object : SimpleCallBack<String>() {
-                    override fun onError(e: ApiException) {
-                        XToastUtils.error(e.displayMessage)
-                        mCountDownHelper?.finish()
-                    }
-
-                    override fun onSuccess(response: String) {
-                        Log.i(TAG, response)
-                        try {
-                            var json = response
-                            if (HttpServerUtils.clientSafetyMeasures == 2) {
-                                val publicKey = RSACrypt.getPublicKey(HttpServerUtils.clientSignKey)
-                                json = RSACrypt.decryptByPublicKey(json, publicKey)
-                                json = String(Base64.decode(json))
-                            } else if (HttpServerUtils.clientSafetyMeasures == 3) {
-                                val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
-                                val encryptCBC = ConvertTools.hexStringToByteArray(json)
-                                val decryptCBC = SM4Crypt.decrypt(encryptCBC, sm4Key)
-                                json = String(decryptCBC)
-                            }
-                            val resp: BaseResponse<String> = Gson().fromJson(json, object : TypeToken<BaseResponse<String>>() {}.type)
-                            if (resp.code == 200) {
-                                XToastUtils.success(getString(R.string.request_succeeded))
-                            } else {
-                                XToastUtils.error(getString(R.string.request_failed) + resp.msg)
-                            }
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                            Log.e(TAG, e.toString())
-                            XToastUtils.error(getString(R.string.request_failed) + response)
-                        }
-                        mCountDownHelper?.finish()
-                    }
-                })
-            }
-
-            else -> {}
-        }
-    }
-
-    override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
-        super.onDestroyView()
-    }
-
 }
