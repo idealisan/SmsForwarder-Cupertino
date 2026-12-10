@@ -11,21 +11,14 @@ data class NetworkSetting(
     var wifiSsid: String = "", //WiFi名称
 ) : Serializable {
 
-    constructor(networkStateCheckId: Int, dataSimSlotCheckId: Int, ssid: String) : this() {
-        wifiSsid = ssid
-        networkState = when (networkStateCheckId) {
-            R.id.rb_no_network -> 0
-            R.id.rb_net_mobile -> 1
-            R.id.rb_net_wifi -> 2
-            R.id.rb_net_ethernet -> 3
-            else -> 4
-        }
-        dataSimSlot = when (dataSimSlotCheckId) {
-            R.id.rb_data_sim_slot_0 -> 0
-            R.id.rb_data_sim_slot_1 -> 1
-            R.id.rb_data_sim_slot_2 -> 2
-            else -> 0
-        }
+    constructor(networkState: Int, dataSimSlot: Int, wifiSsid: String) : this() {
+        this.networkState = networkState
+        this.dataSimSlot = dataSimSlot
+        this.wifiSsid = wifiSsid
+        buildDescription()
+    }
+
+    private fun buildDescription() {
         description = String.format(
             getString(R.string.network_state),
             when (networkState) {
@@ -41,25 +34,6 @@ data class NetworkSetting(
         }
         if (networkState == 2 && wifiSsid.isNotEmpty()) {
             description += ", " + getString(R.string.wifi_ssid) + ": " + wifiSsid
-        }
-    }
-
-    fun getNetworkStateCheckId(): Int {
-        return when (networkState) {
-            0 -> R.id.rb_no_network
-            1 -> R.id.rb_net_mobile
-            2 -> R.id.rb_net_wifi
-            3 -> R.id.rb_net_ethernet
-            else -> R.id.rb_net_unknown
-        }
-    }
-
-    fun getDataSimSlotCheckId(): Int {
-        return when (dataSimSlot) {
-            0 -> R.id.rb_data_sim_slot_0
-            1 -> R.id.rb_data_sim_slot_1
-            2 -> R.id.rb_data_sim_slot_2
-            else -> R.id.rb_data_sim_slot_0
         }
     }
 }
