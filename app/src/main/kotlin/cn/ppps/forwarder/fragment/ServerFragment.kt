@@ -1,28 +1,36 @@
 package cn.ppps.forwarder.fragment
 
 import android.content.Intent
-import android.os.Environment
-import android.os.Handler
-import android.os.Looper
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.widget.CompoundButton
-import android.widget.RadioGroup
-import androidx.core.content.ContextCompat
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.databinding.FragmentServerBinding
 import cn.ppps.forwarder.service.ForegroundService
 import cn.ppps.forwarder.service.HttpServerService
 import cn.ppps.forwarder.service.LocationService
 import cn.ppps.forwarder.utils.ACTION_RESTART
 import cn.ppps.forwarder.utils.ACTION_UPDATE_NOTIFICATION
-import cn.ppps.forwarder.utils.Base64
-import cn.ppps.forwarder.utils.HTTP_SERVER_PORT
 import cn.ppps.forwarder.utils.HttpServerUtils
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SM4Crypt
@@ -32,43 +40,27 @@ import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.XXPermissions
 import com.hjq.permissions.permission.PermissionLists
 import com.hjq.permissions.permission.base.IPermission
-import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.button.SmoothCheckBox
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import com.xuexiang.xui.widget.picker.XSeekBar
 import com.xuexiang.xutil.app.ServiceUtils
-import com.xuexiang.xutil.data.ConvertTools
 import com.xuexiang.xutil.net.NetworkUtils
 import com.xuexiang.xutil.system.ClipboardUtils
-import java.io.File
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoSwitch
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 import java.security.KeyPairGenerator
+import java.util.Base64
 
 @Page(name = "主动控制·服务端")
-class ServerFragment : BaseFragment<FragmentServerBinding?>(), View.OnClickListener {
+class ServerFragment : BaseFragment<FragmentServerBinding?>() {
 
     private var appContext: App? = null
-    private var isUpdatingLocalIpOnly = false
 
-    //定时更新界面
-    private val handler: Handler = Handler(Looper.getMainLooper())
-    private val runnable: Runnable = object : Runnable {
-        override fun run() {
-            handler.postDelayed(this, 1000) //每隔1秒刷新一次
-            refreshButtonText()
-        }
-    }
-
-    override fun initViews() {
-        appContext = requireActivity().application as App
-    }
-
-    override fun initTitle(): TitleBar? {
-        val titleBar = super.initTitle()!!.setImmersive(false)
-        titleBar.setTitle(R.string.menu_server)
-        return titleBar
-    }
+    override fun initArgs() {}
 
     override fun viewBindingInflate(
         inflater: LayoutInflater,
@@ -77,419 +69,635 @@ class ServerFragment : BaseFragment<FragmentServerBinding?>(), View.OnClickListe
         return FragmentServerBinding.inflate(inflater, container, false)
     }
 
-    override fun initListeners() {
-        binding!!.tvServerTips.setOnClickListener(this)
-        binding!!.ivCopy.setOnClickListener(this)
-        binding!!.btnToggleServer.setOnClickListener(this)
+    override fun initTitle(): TitleBar? {
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.menu_server)
+        return titleBar
+    }
 
-        binding!!.scbServerAutorun.isChecked = HttpServerUtils.enableServerAutorun
-        binding!!.scbServerAutorun.setOnCheckedChangeListener { _: SmoothCheckBox, isChecked: Boolean ->
-            HttpServerUtils.enableServerAutorun = isChecked
+    override fun initViews() {
+        appContext = requireActivity().application as App
+
+        binding!!.composeServer.setContent {
+            ServerContent()
         }
-        //启动更新UI定时器
-        handler.post(runnable)
+    }
 
-        initLocalIpOnly()
+    override fun onDestroy() {
+        super.onDestroy()
+    }
 
-        //监听端口
-        binding!!.etServerPort.setText(HttpServerUtils.serverPort.toString())
-        binding!!.etServerPort.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable) {
-                val portText = binding!!.etServerPort.text.toString().trim()
-                val port = try {
-                    portText.toInt()
-                } catch (e: Exception) {
-                    HTTP_SERVER_PORT
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun ServerContent() {
+        var serverPort by remember { mutableStateOf(HttpServerUtils.serverPort.toString()) }
+        var isLocalIpOnly by remember { mutableStateOf(HttpServerUtils.serverLocalIpOnly) }
+        var isAutoRun by remember { mutableStateOf(HttpServerUtils.enableServerAutorun) }
+
+        var safetyMeasures by remember { mutableStateOf(HttpServerUtils.safetyMeasures) }
+        var signKey by remember { mutableStateOf(HttpServerUtils.serverSignKey) }
+        var timeTolerance by remember { mutableStateOf(HttpServerUtils.timeTolerance.toString()) }
+        var privateKey by remember { mutableStateOf(HttpServerUtils.serverPrivateKey) }
+        var publicKey by remember { mutableStateOf(HttpServerUtils.serverPublicKey) }
+        var sm4Key by remember { mutableStateOf(HttpServerUtils.serverSm4Key) }
+        var webPath by remember { mutableStateOf(HttpServerUtils.serverWebPath) }
+
+        var isApiClone by remember { mutableStateOf(HttpServerUtils.enableApiClone) }
+        var isApiSmsQuery by remember { mutableStateOf(HttpServerUtils.enableApiSmsQuery) }
+        var isApiSmsSend by remember { mutableStateOf(HttpServerUtils.enableApiSmsSend) }
+        var isApiCallQuery by remember { mutableStateOf(HttpServerUtils.enableApiCallQuery) }
+        var isApiContactQuery by remember { mutableStateOf(HttpServerUtils.enableApiContactQuery) }
+        var isApiContactAdd by remember { mutableStateOf(HttpServerUtils.enableApiContactAdd) }
+        var isApiWol by remember { mutableStateOf(HttpServerUtils.enableApiWol) }
+        var isApiLocation by remember { mutableStateOf(HttpServerUtils.enableApiLocation) }
+        var isApiConfigQuery by remember { mutableStateOf(HttpServerUtils.enableApiConfigQuery) }
+        var isApiBatteryQuery by remember { mutableStateOf(HttpServerUtils.enableApiBatteryQuery) }
+
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 服务端设置标题
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CupertinoText(
+                                text = getString(R.string.server_settings),
+                                style = CupertinoTheme.typography.body,
+                                modifier = Modifier.weight(1f),
+                            )
+                            CupertinoText(
+                                text = getString(R.string.server_settings_tips),
+                                style = CupertinoTheme.typography.caption1,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // HttpServer 部分
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CupertinoText(
+                                text = getString(R.string.http_server),
+                                style = CupertinoTheme.typography.body,
+                                modifier = Modifier.weight(1f),
+                            )
+                            CupertinoText(
+                                text = getString(R.string.server_safety_measures_tips),
+                                style = CupertinoTheme.typography.caption1,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CupertinoText(
+                                text = getString(R.string.port),
+                                style = CupertinoTheme.typography.body,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            BasicTextField(
+                                value = serverPort,
+                                onValueChange = { serverPort = it },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                            )
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CupertinoSwitch(
+                                    checked = isLocalIpOnly,
+                                    onCheckedChange = { isLocalIpOnly = it },
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                CupertinoText(
+                                    text = getString(R.string.local_ip_only),
+                                    style = CupertinoTheme.typography.caption1,
+                                )
+                                Spacer(modifier = Modifier.width(16.dp))
+                                CupertinoSwitch(
+                                    checked = isAutoRun,
+                                    onCheckedChange = { isAutoRun = it },
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                CupertinoText(
+                                    text = getString(R.string.auto_startup),
+                                    style = CupertinoTheme.typography.caption1,
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val isRunning = ServiceUtils.isServiceRunning(
+                                "cn.ppps.forwarder.service.HttpServerService",
+                            )
+                            CupertinoButton(
+                                onClick = {
+                                    if (safetyMeasures == 1 && !HttpServerUtils.isSignKeyConfigured()) {
+                                        XToastUtils.error(R.string.sign_key_required)
+                                        return@CupertinoButton
+                                    }
+                                    checkSendSmsPermission()
+                                    checkReadSmsPermission()
+                                    checkCallPermission()
+                                    checkContactsPermission()
+                                    checkLocationPermission()
+                                    val intent = Intent(appContext, HttpServerService::class.java).also {
+                                        if (isRunning) {
+                                            appContext?.stopService(it)
+                                        } else {
+                                            appContext?.startService(it)
+                                        }
+                                    }
+                                },
+                                size = CupertinoButtonSize.Small,
+                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                            ) {
+                                CupertinoText(
+                                    text = if (isRunning) getString(R.string.stop_server) else getString(R.string.start_server),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                CupertinoText(
+                                    text = if (isRunning) {
+                                        getString(
+                                            R.string.http_server_running,
+                                            displayListenIp(isLocalIpOnly),
+                                            HttpServerUtils.serverPort,
+                                        )
+                                    } else {
+                                        getString(R.string.http_server_stopped)
+                                    },
+                                    style = CupertinoTheme.typography.caption1,
+                                    color = CupertinoTheme.colorScheme.secondaryLabel,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            CupertinoButton(
+                                onClick = {
+                                    val hostAddress = displayListenIp(isLocalIpOnly)
+                                    val formatted = if (hostAddress.indexOf(':', 0, false) > 0) "[$hostAddress]" else hostAddress
+                                    val url = "http://$formatted:${HttpServerUtils.serverPort}"
+                                    ClipboardUtils.copyText(url)
+                                    XToastUtils.info(String.format(getString(R.string.copied_to_clipboard), url))
+                                },
+                                size = CupertinoButtonSize.Small,
+                                colors = if (isRunning) {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+                                } else {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                },
+                            ) {
+                                CupertinoText(text = getString(R.string.copy))
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 安全措施
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CupertinoText(
+                                text = getString(R.string.safety_measures),
+                                style = CupertinoTheme.typography.body,
+                                modifier = Modifier.weight(1f),
+                            )
+                            CupertinoText(
+                                text = getString(R.string.safety_measures_tips),
+                                style = CupertinoTheme.typography.caption1,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        ) {
+                            val measures = listOf(
+                                Pair(0, getString(R.string.safety_measures_none)),
+                                Pair(1, getString(R.string.safety_measures_sign)),
+                                Pair(2, getString(R.string.safety_measures_rsa)),
+                                Pair(3, getString(R.string.safety_measures_sm4)),
+                            )
+                            measures.forEach { (value, label) ->
+                                val selected = safetyMeasures == value
+                                CupertinoButton(
+                                    onClick = {
+                                        safetyMeasures = value
+                                        applySafetyMeasures(value)
+                                    },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = if (selected) {
+                                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                                    } else {
+                                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                    },
+                                ) {
+                                    CupertinoText(text = label)
+                                }
+                            }
+                        }
+                    }
+
+                    // 签名密钥
+                    if (safetyMeasures == 1) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CupertinoText(
+                                    text = getString(R.string.sign_key),
+                                    style = CupertinoTheme.typography.body,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                CupertinoButton(
+                                    onClick = {
+                                        val key = HttpServerUtils.generateServerSignKey()
+                                        ClipboardUtils.copyText(key)
+                                        signKey = key
+                                        XToastUtils.info(getString(R.string.sign_key_tips))
+                                    },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                                ) {
+                                    CupertinoText(text = getString(R.string.random))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            BasicTextField(
+                                value = signKey,
+                                onValueChange = { signKey = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                            )
+                        }
+                    }
+
+                    // 时间容差
+                    if (safetyMeasures == 1) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CupertinoText(
+                                    text = getString(R.string.time_tolerance),
+                                    style = CupertinoTheme.typography.body,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                BasicTextField(
+                                    value = timeTolerance,
+                                    onValueChange = { timeTolerance = it },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                CupertinoText(
+                                    text = getString(R.string.seconds),
+                                    style = CupertinoTheme.typography.caption1,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            CupertinoText(
+                                text = getString(R.string.time_tolerance_tips),
+                                style = CupertinoTheme.typography.caption1,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                        }
+                    }
+
+                    // RSA 私钥/公钥
+                    if (safetyMeasures == 2) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            CupertinoText(
+                                text = getString(R.string.private_key),
+                                style = CupertinoTheme.typography.body,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            BasicTextField(
+                                value = privateKey,
+                                onValueChange = { privateKey = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = false,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                            ) {
+                                CupertinoButton(
+                                    onClick = {
+                                        val generator = KeyPairGenerator.getInstance("RSA")
+                                        generator.initialize(2048)
+                                        val keyPair = generator.genKeyPair()
+                                        val pubEncoded = Base64.getEncoder().encodeToString(keyPair.public.encoded)
+                                        val priEncoded = Base64.getEncoder().encodeToString(keyPair.private.encoded)
+                                        publicKey = pubEncoded
+                                        privateKey = priEncoded
+                                        ClipboardUtils.copyText(pubEncoded)
+                                        XToastUtils.info(getString(R.string.rsa_key_tips))
+                                    },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                                ) {
+                                    CupertinoText(text = getString(R.string.generate_key))
+                                }
+                                CupertinoButton(
+                                    onClick = {
+                                        ClipboardUtils.copyText(publicKey)
+                                        XToastUtils.info(getString(R.string.rsa_key_tips2))
+                                    },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                                ) {
+                                    CupertinoText(text = getString(R.string.copy_public_key))
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            CupertinoText(
+                                text = getString(R.string.public_key),
+                                style = CupertinoTheme.typography.body,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            BasicTextField(
+                                value = publicKey,
+                                onValueChange = { publicKey = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = false,
+                            )
+                        }
+                    }
+
+                    // SM4 密钥
+                    if (safetyMeasures == 3) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            CupertinoText(
+                                text = getString(R.string.sm4_key),
+                                style = CupertinoTheme.typography.body,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BasicTextField(
+                                    value = sm4Key,
+                                    onValueChange = { sm4Key = it },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                CupertinoButton(
+                                    onClick = {
+                                        val key = SM4Crypt.createSM4Key()
+                                        val hex = key.joinToString("") { "%02x".format(it) }
+                                        ClipboardUtils.copyText(hex)
+                                        sm4Key = hex
+                                        XToastUtils.info(getString(R.string.sign_key_tips))
+                                    },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                                ) {
+                                    CupertinoText(text = getString(R.string.generate_key))
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // Web 客户端
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CupertinoText(
+                                text = getString(R.string.web_client),
+                                style = CupertinoTheme.typography.body,
+                                modifier = Modifier.weight(1f),
+                            )
+                            CupertinoText(
+                                text = getString(R.string.web_path_tips),
+                                style = CupertinoTheme.typography.caption1,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            BasicTextField(
+                                value = webPath,
+                                onValueChange = { webPath = it },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            CupertinoButton(
+                                onClick = {
+                                    pickWebDirectory()
+                                },
+                                size = CupertinoButtonSize.Small,
+                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                            ) {
+                                CupertinoText(text = getString(R.string.select_directory))
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        CupertinoText(
+                            text = getString(R.string.server_settings_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 启用功能标题
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CupertinoText(
+                                text = getString(R.string.enable_function),
+                                style = CupertinoTheme.typography.body,
+                                modifier = Modifier.weight(1f),
+                            )
+                            CupertinoText(
+                                text = getString(R.string.enable_function_tips),
+                                style = CupertinoTheme.typography.caption1,
+                                color = CupertinoTheme.colorScheme.secondaryLabel,
+                            )
+                        }
+                    }
+
+                    // 各 API 开关
+                    apiSwitchRow(
+                        label = getString(R.string.api_clone),
+                        tips = getString(R.string.api_clone_tips),
+                        checked = isApiClone,
+                        onCheckedChange = { isApiClone = it },
+                        requireEncryption = true,
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    apiSwitchRow(
+                        label = getString(R.string.api_sms_query),
+                        tips = getString(R.string.api_sms_query_tips),
+                        checked = isApiSmsQuery,
+                        onCheckedChange = { isApiSmsQuery = it; if (it) checkReadSmsPermission() },
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    apiSwitchRow(
+                        label = getString(R.string.api_sms_send),
+                        tips = getString(R.string.api_sms_send_tips),
+                        checked = isApiSmsSend,
+                        onCheckedChange = { isApiSmsSend = it; if (it) checkSendSmsPermission() },
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    apiSwitchRow(
+                        label = getString(R.string.api_call_query),
+                        tips = getString(R.string.api_call_query_tips),
+                        checked = isApiCallQuery,
+                        onCheckedChange = { isApiCallQuery = it; if (it) checkCallPermission() },
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    apiSwitchRow(
+                        label = getString(R.string.api_contact_query),
+                        tips = getString(R.string.api_contact_query_tips),
+                        checked = isApiContactQuery,
+                        onCheckedChange = { isApiContactQuery = it; if (it) checkContactsPermission() },
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    apiSwitchRow(
+                        label = getString(R.string.api_contact_add),
+                        tips = getString(R.string.api_contact_add_tips),
+                        checked = isApiContactAdd,
+                        onCheckedChange = { isApiContactAdd = it; if (it) checkContactsPermission() },
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    apiSwitchRow(
+                        label = getString(R.string.api_wol),
+                        tips = getString(R.string.api_wol_tips),
+                        checked = isApiWol,
+                        onCheckedChange = { isApiWol = it },
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    apiSwitchRow(
+                        label = getString(R.string.api_location),
+                        tips = getString(R.string.api_location_tips),
+                        checked = isApiLocation,
+                        onCheckedChange = { isApiLocation = it; if (it) {
+                            if (!SettingUtils.enableLocation) {
+                                XToastUtils.error(getString(R.string.api_location_permission_tips))
+                                isApiLocation = false
+                            } else {
+                                checkLocationPermission()
+                                restartLocationService()
+                            }
+                        } },
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    apiSwitchRow(
+                        label = getString(R.string.api_config_query),
+                        tips = getString(R.string.api_config_query_tips),
+                        checked = isApiConfigQuery,
+                        onCheckedChange = { isApiConfigQuery = it },
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    apiSwitchRow(
+                        label = getString(R.string.api_battery_query),
+                        tips = getString(R.string.api_battery_query_tips),
+                        checked = isApiBatteryQuery,
+                        onCheckedChange = { isApiBatteryQuery = it },
+                    )
+
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
-                if (port < 1 || port > 65535) {
-                    XToastUtils.error(getString(R.string.wol_port_error))
-                    return
-                }
-                HttpServerUtils.serverPort = port
             }
-        })
-
-        //安全措施
-        var safetyMeasuresId = R.id.rb_safety_measures_none
-        when (HttpServerUtils.safetyMeasures) {
-            1 -> {
-                safetyMeasuresId = R.id.rb_safety_measures_sign
-                binding!!.layoutSignKey.visibility = View.VISIBLE
-                binding!!.layoutTimeTolerance.visibility = View.VISIBLE
-            }
-
-            2 -> {
-                safetyMeasuresId = R.id.rb_safety_measures_rsa
-                binding!!.layoutPrivateKey.visibility = View.VISIBLE
-                binding!!.layoutPublicKey.visibility = View.VISIBLE
-            }
-
-            3 -> {
-                safetyMeasuresId = R.id.rb_safety_measures_sm4
-                binding!!.layoutSm4Key.visibility = View.VISIBLE
-            }
-
-            else -> {}
         }
-        binding!!.rgSafetyMeasures.check(safetyMeasuresId)
-        updateCloneEncryptionRequirement()
-        binding!!.rgSafetyMeasures.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
-            var safetyMeasures = 0
-            binding!!.layoutSignKey.visibility = View.GONE
-            binding!!.layoutTimeTolerance.visibility = View.GONE
-            binding!!.layoutPrivateKey.visibility = View.GONE
-            binding!!.layoutPublicKey.visibility = View.GONE
-            binding!!.layoutSm4Key.visibility = View.GONE
-            when (checkedId) {
-                R.id.rb_safety_measures_sign -> {
-                    safetyMeasures = 1
-                    binding!!.layoutSignKey.visibility = View.VISIBLE
-                    binding!!.layoutTimeTolerance.visibility = View.VISIBLE
-                }
+    }
 
-                R.id.rb_safety_measures_rsa -> {
-                    safetyMeasures = 2
-                    binding!!.layoutPrivateKey.visibility = View.VISIBLE
-                    binding!!.layoutPublicKey.visibility = View.VISIBLE
-                }
-
-                R.id.rb_safety_measures_sm4 -> {
-                    safetyMeasures = 3
-                    binding!!.layoutSm4Key.visibility = View.VISIBLE
-                }
-
-                else -> {}
-            }
-            HttpServerUtils.safetyMeasures = safetyMeasures
-            //"校验签名"模式下密钥不能为空，缺失时自动生成，避免验签形同虚设
-            if (safetyMeasures == 1 && !HttpServerUtils.isSignKeyConfigured()) {
-                binding!!.etSignKey.setText(HttpServerUtils.generateServerSignKey())
-                XToastUtils.info(getString(R.string.sign_key_required_tips))
-            }
-            updateCloneEncryptionRequirement()
-            if (!HttpServerUtils.isCloneEncryptionEnabled()) {
-                HttpServerUtils.enableApiClone = false
-                binding!!.sbApiClone.isChecked = false
-            }
-            if (safetyMeasures == 0) {
-                updateLocalIpOnly(true)
-            }
-            refreshForegroundNotification()
-            restartHttpServerIfRunning()
+    private fun applySafetyMeasures(value: Int) {
+        HttpServerUtils.safetyMeasures = value
+        if (value == 1 && !HttpServerUtils.isSignKeyConfigured()) {
+            HttpServerUtils.serverSignKey = HttpServerUtils.generateServerSignKey()
+            XToastUtils.info(getString(R.string.sign_key_required_tips))
         }
-
-        //SM4密钥
-        binding!!.btnSm4Key.setOnClickListener(this)
-        binding!!.etSm4Key.setText(HttpServerUtils.serverSm4Key)
-        binding!!.etSm4Key.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable) {
-                HttpServerUtils.serverSm4Key = binding!!.etSm4Key.text.toString().trim()
-            }
-        })
-
-        //RSA公私钥
-        binding!!.btnCopyPublicKey.setOnClickListener(this)
-        binding!!.btnGenerateKey.setOnClickListener(this)
-        binding!!.etPublicKey.setText(HttpServerUtils.serverPublicKey)
-        binding!!.etPublicKey.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable) {
-                HttpServerUtils.serverPublicKey = binding!!.etPublicKey.text.toString().trim()
-            }
-        })
-        binding!!.etPrivateKey.setText(HttpServerUtils.serverPrivateKey)
-        binding!!.etPrivateKey.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable) {
-                HttpServerUtils.serverPrivateKey = binding!!.etPrivateKey.text.toString().trim()
-            }
-        })
-
-        //签名密钥
-        binding!!.btnSignKey.setOnClickListener(this)
-        binding!!.btnPathPicker.setOnClickListener(this)
-        binding!!.etSignKey.setText(HttpServerUtils.serverSignKey)
-        binding!!.etSignKey.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable) {
-                HttpServerUtils.serverSignKey = binding!!.etSignKey.text.toString().trim()
-            }
-        })
-        //时间容差
-        binding!!.xsbTimeTolerance.setDefaultValue(HttpServerUtils.timeTolerance)
-        binding!!.xsbTimeTolerance.setOnSeekBarListener { _: XSeekBar?, newValue: Int ->
-            HttpServerUtils.timeTolerance = newValue
-        }
-
-        //web客户端
-        binding!!.etWebPath.setText(HttpServerUtils.serverWebPath)
-        binding!!.etWebPath.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable) {
-                HttpServerUtils.serverWebPath = binding!!.etWebPath.text.toString().trim()
-            }
-        })
-
         if (!HttpServerUtils.isCloneEncryptionEnabled()) {
             HttpServerUtils.enableApiClone = false
         }
-        binding!!.sbApiClone.isChecked = HttpServerUtils.enableApiClone
-        binding!!.sbApiClone.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked && !HttpServerUtils.isCloneEncryptionEnabled()) {
-                XToastUtils.error(R.string.clone_encryption_required)
-                binding!!.sbApiClone.isChecked = false
-                return@setOnCheckedChangeListener
-            }
-            HttpServerUtils.enableApiClone = isChecked
-        }
-
-        binding!!.sbApiSendSms.isChecked = HttpServerUtils.enableApiSmsSend
-        binding!!.sbApiSendSms.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            HttpServerUtils.enableApiSmsSend = isChecked
-            if (isChecked) checkSendSmsPermission()
-        }
-
-        binding!!.sbApiQuerySms.isChecked = HttpServerUtils.enableApiSmsQuery
-        binding!!.sbApiQuerySms.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            HttpServerUtils.enableApiSmsQuery = isChecked
-            if (isChecked) checkReadSmsPermission()
-        }
-
-        binding!!.sbApiQueryCall.isChecked = HttpServerUtils.enableApiCallQuery
-        binding!!.sbApiQueryCall.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            HttpServerUtils.enableApiCallQuery = isChecked
-            if (isChecked) checkCallPermission()
-        }
-
-        binding!!.sbApiQueryContacts.isChecked = HttpServerUtils.enableApiContactQuery
-        binding!!.sbApiQueryContacts.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            HttpServerUtils.enableApiContactQuery = isChecked
-            if (isChecked) checkContactsPermission()
-        }
-
-        binding!!.sbApiAddContacts.isChecked = HttpServerUtils.enableApiContactAdd
-        binding!!.sbApiAddContacts.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            HttpServerUtils.enableApiContactAdd = isChecked
-            if (isChecked) checkContactsPermission()
-        }
-
-        binding!!.sbApiQueryBattery.isChecked = HttpServerUtils.enableApiBatteryQuery
-        binding!!.sbApiQueryBattery.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            HttpServerUtils.enableApiBatteryQuery = isChecked
-        }
-
-        binding!!.sbApiWol.isChecked = HttpServerUtils.enableApiWol
-        binding!!.sbApiWol.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            HttpServerUtils.enableApiWol = isChecked
-        }
-
-        binding!!.sbApiConfigQuery.isChecked = HttpServerUtils.enableApiConfigQuery
-        binding!!.sbApiConfigQuery.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            HttpServerUtils.enableApiConfigQuery = isChecked
-        }
-
-        binding!!.sbApiLocation.isChecked = HttpServerUtils.enableApiLocation
-        binding!!.sbApiLocation.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked && !SettingUtils.enableLocation) {
-                XToastUtils.error(getString(R.string.api_location_permission_tips))
-                binding!!.sbApiLocation.isChecked = false
-                return@setOnCheckedChangeListener
-            }
-
-            HttpServerUtils.enableApiLocation = isChecked
-            if (ServiceUtils.isServiceRunning("cn.ppps.forwarder.service.HttpServerService")) {
-                Log.d("ServerFragment", "onClick: 重启服务")
-                Intent(appContext, HttpServerService::class.java).also {
-                    appContext?.stopService(it)
-                    Thread.sleep(500)
-                    appContext?.startService(it)
-                }
-                refreshButtonText()
-            }
-            //重启前台服务，启动/停止定位服务
-            val serviceIntent = Intent(requireContext(), LocationService::class.java)
-            serviceIntent.action = ACTION_RESTART
-            requireContext().startService(serviceIntent)
-        }
-
+        refreshForegroundNotification()
+        restartHttpServerIfRunning()
     }
 
-    @SingleClick
-    override fun onClick(v: View) {
-        when (v.id) {
-            R.id.btn_toggle_server -> {
-                //"校验签名"模式下密钥为空时拒绝启动，避免服务端处于未认证状态
-                if (HttpServerUtils.safetyMeasures == 1 && !HttpServerUtils.isSignKeyConfigured()) {
-                    XToastUtils.error(R.string.sign_key_required)
-                    return
-                }
-                //检查权限是否获取
-                checkSendSmsPermission()
-                checkReadSmsPermission()
-                checkCallPermission()
-                checkContactsPermission()
-                checkLocationPermission()
-                Intent(appContext, HttpServerService::class.java).also {
-                    if (ServiceUtils.isServiceRunning("cn.ppps.forwarder.service.HttpServerService")) {
-                        appContext?.stopService(it)
-                    } else {
-                        appContext?.startService(it)
-                    }
-                }
-                refreshButtonText()
-            }
-
-            R.id.btn_sm4_key -> {
-                val key = ConvertTools.bytes2HexString(SM4Crypt.createSM4Key())
-                println("SM4密钥：$key")
-                ClipboardUtils.copyText(key)
-                binding!!.etSm4Key.setText(key)
-                XToastUtils.info(getString(R.string.sign_key_tips))
-            }
-
-            R.id.btn_generate_key -> {
-                val generator = KeyPairGenerator.getInstance("RSA") //密钥生成器
-                generator.initialize(2048)
-                val keyPair = generator.genKeyPair()
-                val publicKey = keyPair.public
-                val privateKey = keyPair.private
-
-                val publicKeyEncoded = Base64.encode(publicKey.encoded)
-                val privateKeyEncoded = Base64.encode(privateKey.encoded)
-
-                println("publicKey=$publicKeyEncoded")
-                println("privateKey=$privateKeyEncoded")
-
-                binding!!.etPublicKey.setText(publicKeyEncoded)
-                binding!!.etPrivateKey.setText(privateKeyEncoded)
-
-                ClipboardUtils.copyText(publicKeyEncoded)
-                XToastUtils.info(getString(R.string.rsa_key_tips))
-            }
-
-            R.id.btn_copy_public_key -> {
-                ClipboardUtils.copyText(binding!!.etPublicKey.text)
-                XToastUtils.info(getString(R.string.rsa_key_tips2))
-            }
-
-            R.id.btn_sign_key -> {
-                val sign = HttpServerUtils.generateServerSignKey()
-                ClipboardUtils.copyText(sign)
-                binding!!.etSignKey.setText(sign)
-                XToastUtils.info(getString(R.string.sign_key_tips))
-            }
-
-            R.id.tv_server_tips, R.id.iv_copy -> {
-                var hostAddress: String = displayListenIp()
-                hostAddress = if (hostAddress.indexOf(':', 0, false) > 0) "[${hostAddress}]" else hostAddress
-                val url = "http://${hostAddress}:${HttpServerUtils.serverPort}"
-                ClipboardUtils.copyText(url)
-                XToastUtils.info(String.format(getString(R.string.copied_to_clipboard), url))
-            }
-
-            R.id.btn_path_picker -> {
-                // 申请储存权限
-                XXPermissions.with(this)
-                    .permission(PermissionLists.getManageExternalStoragePermission())
-                    .request(object : OnPermissionCallback {
-                        override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                            val allGranted = deniedList.isEmpty()
-                            if (!allGranted) {
-                                // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                                val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
-                                if (doNotAskAgain) {
-                                    XToastUtils.error(R.string.toast_denied_never)
-                                    XXPermissions.startPermissionActivity(requireContext(), deniedList)
-                                }
-                                // 处理权限请求失败的逻辑
-                                XToastUtils.error(R.string.toast_denied)
-                                binding!!.etWebPath.setText(getString(R.string.storage_permission_tips))
-                                return
-                            }
-
-                            // 处理权限请求成功的逻辑
-                            val downloadPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
-                            val dirList = listSubDir(downloadPath)
-                            if (dirList.isEmpty()) {
-                                XToastUtils.error(String.format(getString(R.string.download_first), downloadPath))
-                                return
-                            }
-                            MaterialDialog.Builder(requireContext()).title(getString(R.string.select_web_client_directory)).content(String.format(getString(R.string.root_directory), downloadPath)).items(dirList).itemsCallbackSingleChoice(0) { _: MaterialDialog?, _: View?, _: Int, text: CharSequence ->
-                                val webPath = "$downloadPath/$text"
-                                binding!!.etWebPath.setText(webPath)
-                                HttpServerUtils.serverWebPath = webPath
-
-                                XToastUtils.info(getString(R.string.restarting_httpserver))
-                                Intent(appContext, HttpServerService::class.java).also {
-                                    if (ServiceUtils.isServiceRunning("cn.ppps.forwarder.service.HttpServerService")) {
-                                        appContext?.stopService(it)
-                                        Thread.sleep(500)
-                                        appContext?.startService(it)
-                                    } else {
-                                        appContext?.startService(it)
-                                    }
-                                }
-                                refreshButtonText()
-                                true // allow selection
-                            }.positiveText(R.string.select).negativeText(R.string.cancel).show()
-                        }
-                    })
-            }
-
-            else -> {}
-        }
-    }
-
-    private fun initLocalIpOnly() {
-        updateLocalIpOnly(HttpServerUtils.serverLocalIpOnly)
-        binding!!.sbServerLocalIpOnly.setOnCheckedChangeListener { _: SmoothCheckBox, isChecked: Boolean ->
-            if (isUpdatingLocalIpOnly) return@setOnCheckedChangeListener
-            if (isChecked || HttpServerUtils.safetyMeasures != 0) {
-                HttpServerUtils.serverLocalIpOnly = isChecked
-                restartHttpServerIfRunning()
-            } else {
-                showWildcardListenWarning()
-            }
-        }
-    }
-
-    private fun showWildcardListenWarning() {
-        MaterialDialog.Builder(requireContext())
-            .title(R.string.listen_ip_risk_title)
-            .content(R.string.listen_ip_risk_message)
-            .positiveText(R.string.confirm)
-            .negativeText(R.string.cancel)
-            .onPositive { _, _ ->
-                updateLocalIpOnly(false)
-                restartHttpServerIfRunning()
-            }
-            .onNegative { _, _ -> updateLocalIpOnly(true) }
-            .show()
-    }
-
-    private fun updateLocalIpOnly(localIpOnly: Boolean) {
-        isUpdatingLocalIpOnly = true
-        binding!!.sbServerLocalIpOnly.isChecked = localIpOnly
-        isUpdatingLocalIpOnly = false
-        HttpServerUtils.serverLocalIpOnly = localIpOnly
-    }
-
-    private fun updateCloneEncryptionRequirement() {
-        val colorRes = if (HttpServerUtils.isCloneEncryptionEnabled()) R.color.gray_text_light else R.color.red
-        binding!!.tvCloneEncryptionRequirement.setTextColor(ContextCompat.getColor(requireContext(), colorRes))
-    }
-
-    private fun displayListenIp(): String {
-        if (HttpServerUtils.serverLocalIpOnly) return "127.0.0.1"
-
+    private fun displayListenIp(localIpOnly: Boolean): String {
+        if (localIpOnly) return "127.0.0.1"
         return try {
             NetworkUtils.getLocalInetAddress().hostAddress ?: "127.0.0.1"
         } catch (e: Exception) {
@@ -513,103 +721,119 @@ class ServerFragment : BaseFragment<FragmentServerBinding?>(), View.OnClickListe
         }
     }
 
-    //刷新按钮
-    private fun refreshButtonText() {
-        if (ServiceUtils.isServiceRunning("cn.ppps.forwarder.service.HttpServerService")) {
-            binding!!.btnToggleServer.text = resources.getText(R.string.stop_server)
-            binding!!.ivCopy.visibility = View.VISIBLE
-            binding!!.tvServerTips.text = getString(R.string.http_server_running, displayListenIp(), HttpServerUtils.serverPort)
-        } else {
-            binding!!.btnToggleServer.text = resources.getText(R.string.start_server)
-            binding!!.tvServerTips.text = getString(R.string.http_server_stopped)
-            binding!!.ivCopy.visibility = View.GONE
-        }
-    }
-
-    //发送短信权限
-    private fun checkSendSmsPermission() {
+    private fun pickWebDirectory() {
         XXPermissions.with(this)
-            // 发送短信
-            .permission(PermissionLists.getSendSmsPermission())
+            .permission(PermissionLists.getManageExternalStoragePermission())
             .request(object : OnPermissionCallback {
                 override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
                     val allGranted = deniedList.isEmpty()
                     if (!allGranted) {
-                        // 判断请求失败的权限是否被用户勾选了不再询问的选项
                         val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
                         if (doNotAskAgain) {
                             XToastUtils.error(R.string.toast_denied_never)
                             XXPermissions.startPermissionActivity(requireContext(), deniedList)
                         }
-                        // 处理权限请求失败的逻辑
+                        XToastUtils.error(R.string.toast_denied)
+                        return
+                    }
+                    val downloadPath = android.os.Environment.getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_DOWNLOADS,
+                    ).path
+                    val dirList = listSubDir(downloadPath)
+                    if (dirList.isEmpty()) {
+                        XToastUtils.error(String.format(getString(R.string.download_first), downloadPath))
+                        return
+                    }
+                    com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog.Builder(requireContext())
+                        .title(getString(R.string.select_web_client_directory))
+                        .content(String.format(getString(R.string.root_directory), downloadPath))
+                        .items(dirList)
+                        .itemsCallbackSingleChoice(0) { _, _, _, text ->
+                            val webPath = "$downloadPath/$text"
+                            HttpServerUtils.serverWebPath = webPath
+                            XToastUtils.info(getString(R.string.restarting_httpserver))
+                            Intent(appContext, HttpServerService::class.java).also {
+                                if (ServiceUtils.isServiceRunning("cn.ppps.forwarder.service.HttpServerService")) {
+                                    appContext?.stopService(it)
+                                    Thread.sleep(500)
+                                    appContext?.startService(it)
+                                } else {
+                                    appContext?.startService(it)
+                                }
+                            }
+                            true
+                        }
+                        .positiveText(R.string.select)
+                        .negativeText(R.string.cancel)
+                        .show()
+                }
+            })
+    }
+
+    private fun checkSendSmsPermission() {
+        XXPermissions.with(this)
+            .permission(PermissionLists.getSendSmsPermission())
+            .request(object : OnPermissionCallback {
+                override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
+                    val allGranted = deniedList.isEmpty()
+                    if (!allGranted) {
+                        val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
+                        if (doNotAskAgain) {
+                            XToastUtils.error(R.string.toast_denied_never)
+                            XXPermissions.startPermissionActivity(requireContext(), deniedList)
+                        }
                         XToastUtils.error(R.string.toast_denied)
                         HttpServerUtils.enableApiSmsSend = false
-                        binding!!.sbApiSendSms.isChecked = false
                         return
                     }
                 }
             })
     }
 
-    //读取短信权限
     private fun checkReadSmsPermission() {
         XXPermissions.with(this)
-            // 接收短信
             .permission(PermissionLists.getReceiveSmsPermission())
-            // 发送短信
             .permission(PermissionLists.getSendSmsPermission())
-            // 读取短信
             .permission(PermissionLists.getReadSmsPermission())
             .request(object : OnPermissionCallback {
                 override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
                     val allGranted = deniedList.isEmpty()
                     if (!allGranted) {
-                        // 判断请求失败的权限是否被用户勾选了不再询问的选项
                         val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
                         if (doNotAskAgain) {
                             XToastUtils.error(R.string.toast_denied_never)
                             XXPermissions.startPermissionActivity(requireContext(), deniedList)
                         }
-                        // 处理权限请求失败的逻辑
                         XToastUtils.error(R.string.toast_denied)
                         HttpServerUtils.enableApiSmsQuery = false
-                        binding!!.sbApiQuerySms.isChecked = false
                         return
                     }
                 }
             })
     }
 
-    //电话权限
     private fun checkCallPermission() {
         XXPermissions.with(this)
-            // 读取电话状态
             .permission(PermissionLists.getReadPhoneStatePermission())
-            // 读取手机号码
             .permission(PermissionLists.getReadPhoneNumbersPermission())
-            // 读取通话记录
             .permission(PermissionLists.getReadCallLogPermission())
             .request(object : OnPermissionCallback {
                 override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
                     val allGranted = deniedList.isEmpty()
                     if (!allGranted) {
-                        // 判断请求失败的权限是否被用户勾选了不再询问的选项
                         val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
                         if (doNotAskAgain) {
                             XToastUtils.error(R.string.toast_denied_never)
                             XXPermissions.startPermissionActivity(requireContext(), deniedList)
                         }
-                        // 处理权限请求失败的逻辑
                         XToastUtils.error(R.string.toast_denied)
                         HttpServerUtils.enableApiCallQuery = false
-                        binding!!.sbApiQueryCall.isChecked = false
                         return
                     }
                 }
             })
     }
 
-    //联系人权限
     private fun checkContactsPermission() {
         XXPermissions.with(this)
             .permission(PermissionLists.getReadContactsPermission())
@@ -618,23 +842,19 @@ class ServerFragment : BaseFragment<FragmentServerBinding?>(), View.OnClickListe
                 override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
                     val allGranted = deniedList.isEmpty()
                     if (!allGranted) {
-                        // 判断请求失败的权限是否被用户勾选了不再询问的选项
                         val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
                         if (doNotAskAgain) {
                             XToastUtils.error(R.string.toast_denied_never)
                             XXPermissions.startPermissionActivity(requireContext(), deniedList)
                         }
-                        // 处理权限请求失败的逻辑
                         XToastUtils.error(R.string.toast_denied)
-                        HttpServerUtils.enableApiCallQuery = false
-                        binding!!.sbApiQueryCall.isChecked = false
+                        HttpServerUtils.enableApiContactQuery = false
                         return
                     }
                 }
             })
     }
 
-    //定位权限
     private fun checkLocationPermission() {
         XXPermissions.with(this)
             .permission(PermissionLists.getAccessCoarseLocationPermission())
@@ -645,34 +865,29 @@ class ServerFragment : BaseFragment<FragmentServerBinding?>(), View.OnClickListe
                 override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
                     val allGranted = deniedList.isEmpty()
                     if (!allGranted) {
-                        // 判断请求失败的权限是否被用户勾选了不再询问的选项
                         val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
                         if (doNotAskAgain) {
                             XToastUtils.error(R.string.toast_denied_never)
                             XXPermissions.startPermissionActivity(requireContext(), deniedList)
                         }
-                        // 处理权限请求失败的逻辑
                         XToastUtils.error(R.string.toast_denied)
                         HttpServerUtils.enableApiLocation = false
-                        binding!!.sbApiLocation.isChecked = false
                         return
                     }
                 }
             })
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        //取消定时器
-        handler.removeCallbacks(runnable)
+    private fun restartLocationService() {
+        val serviceIntent = Intent(requireContext(), LocationService::class.java)
+        serviceIntent.action = ACTION_RESTART
+        requireContext().startService(serviceIntent)
     }
 
-    //获取Download的子目录
     private fun listSubDir(downloadPath: String): List<String> {
         val dirList = mutableListOf<String>()
-        val downloadDir = File(downloadPath)
+        val downloadDir = java.io.File(downloadPath)
         val files = downloadDir.listFiles() ?: return dirList
-
         for (file in files) {
             if (file.isDirectory && !file.name.startsWith(".") && !file.name.startsWith("leakcanary-")) {
                 dirList.add(file.name)
@@ -681,4 +896,50 @@ class ServerFragment : BaseFragment<FragmentServerBinding?>(), View.OnClickListe
         return dirList
     }
 
+    @Composable
+    private fun apiSwitchRow(
+        label: String,
+        tips: String,
+        checked: Boolean,
+        onCheckedChange: (Boolean) -> Unit,
+        requireEncryption: Boolean = false,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CupertinoText(
+                    text = label,
+                    style = CupertinoTheme.typography.body,
+                    modifier = Modifier.weight(1f),
+                )
+                if (requireEncryption && !HttpServerUtils.isCloneEncryptionEnabled()) {
+                    CupertinoText(
+                        text = getString(R.string.clone_encryption_required),
+                        style = CupertinoTheme.typography.caption1,
+                        color = Color.Red,
+                    )
+                }
+                CupertinoSwitch(
+                    checked = checked,
+                    onCheckedChange = { isChecked ->
+                        if (requireEncryption && isChecked && !HttpServerUtils.isCloneEncryptionEnabled()) {
+                            XToastUtils.error(R.string.clone_encryption_required)
+                            return@CupertinoSwitch
+                        }
+                        onCheckedChange(isChecked)
+                    },
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            CupertinoText(
+                text = tips,
+                style = CupertinoTheme.typography.caption1,
+                color = CupertinoTheme.colorScheme.secondaryLabel,
+            )
+        }
+    }
 }
