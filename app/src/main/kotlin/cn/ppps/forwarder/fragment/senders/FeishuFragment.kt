@@ -2,65 +2,72 @@ package cn.ppps.forwarder.fragment.senders
 
 import android.text.TextUtils
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.widget.CompoundButton
-import androidx.fragment.app.viewModels
-import com.google.gson.Gson
-import com.google.gson.JsonParser
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.core.Core
-import cn.ppps.forwarder.database.entity.Sender
-import cn.ppps.forwarder.database.viewmodel.BaseViewModelFactory
-import cn.ppps.forwarder.database.viewmodel.SenderViewModel
 import cn.ppps.forwarder.databinding.FragmentSendersFeishuBinding
+import cn.ppps.forwarder.database.entity.Sender
 import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.entity.setting.FeishuSetting
 import cn.ppps.forwarder.utils.CommonUtils
 import cn.ppps.forwarder.utils.EVENT_TOAST_ERROR
-import cn.ppps.forwarder.utils.KEY_SENDER_CLONE
-import cn.ppps.forwarder.utils.KEY_SENDER_ID
 import cn.ppps.forwarder.utils.KEY_SENDER_TEST
-import cn.ppps.forwarder.utils.KEY_SENDER_TYPE
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
-import cn.ppps.forwarder.utils.sender.FeishuUtils
+import com.google.gson.Gson
+import com.google.gson.JsonParser
 import com.jeremyliao.liveeventbus.LiveEventBus
-import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
-import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import io.reactivex.SingleObserver
-import io.reactivex.android.schedulers.AndroidSchedulers
-import io.reactivex.disposables.Disposable
-import io.reactivex.schedulers.Schedulers
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoSwitch
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Date
 
 @Page(name = "飞书群机器人")
-@Suppress("PrivatePropertyName")
-class FeishuFragment : BaseFragment<FragmentSendersFeishuBinding?>(), View.OnClickListener, CompoundButton.OnCheckedChangeListener {
+class FeishuFragment : BaseFragment<FragmentSendersFeishuBinding?>() {
 
     private val TAG: String = FeishuFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
-    private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
-    private var mCountDownHelper: CountDownButtonHelper? = null
+    private val scope = CoroutineScope(Dispatchers.Main)
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_ID)
+    @AutoWired(name = "sender_id")
     var senderId: Long = 0
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_TYPE)
+    @AutoWired(name = "sender_type")
     var senderType: Int = 0
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_CLONE)
+    @AutoWired(name = "sender_clone")
     var isClone: Boolean = false
 
     override fun initArgs() {
@@ -75,187 +82,366 @@ class FeishuFragment : BaseFragment<FragmentSendersFeishuBinding?>(), View.OnCli
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false).setTitle(R.string.feishu)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.feishu)
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
-            }
-        })
-
-        binding!!.rgMsgType.setOnCheckedChangeListener { _, checkedId ->
-            if (checkedId == R.id.rb_msg_type_interactive) {
-                binding!!.layoutTitleTemplate.visibility = View.VISIBLE
-                binding!!.layoutMessageCard.visibility = View.VISIBLE
-            } else {
-                binding!!.layoutTitleTemplate.visibility = View.GONE
-                binding!!.layoutMessageCard.visibility = View.GONE
-            }
-        }
-
-        //创建标签按钮
-        CommonUtils.createTagButtons(requireContext(), binding!!.glTitleTemplate, binding!!.etTitleTemplate)
-        CommonUtils.createTagButtons(requireContext(), binding!!.glMessageCard, binding!!.etMessageCard)
-
-        //新增
         if (senderId <= 0) {
-            titleBar?.setSubTitle(getString(R.string.add_sender))
-            binding!!.btnDel.setText(R.string.discard)
+            binding!!.composeFeishu.setContent {
+                FeishuContent(isNew = true, sender = null)
+            }
             return
         }
 
-        //编辑
-        binding!!.btnDel.setText(R.string.del)
-        Core.sender.get(senderId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(object : SingleObserver<Sender> {
-            override fun onSubscribe(d: Disposable) {}
-
-            override fun onError(e: Throwable) {
-                e.printStackTrace()
-                Log.e(TAG, "onError:$e")
+        Core.sender.get(senderId).subscribe({ sender ->
+            binding!!.composeFeishu.setContent {
+                FeishuContent(isNew = false, sender = sender)
             }
-
-            override fun onSuccess(sender: Sender) {
-                if (isClone) {
-                    titleBar?.setSubTitle(getString(R.string.clone_sender) + ": " + sender.name)
-                    binding!!.btnDel.setText(R.string.discard)
-                } else {
-                    titleBar?.setSubTitle(getString(R.string.edit_sender) + ": " + sender.name)
-                }
-                binding!!.etName.setText(sender.name)
-                binding!!.sbEnable.isChecked = sender.status == 1
-                val settingVo = Gson().fromJson(sender.jsonSetting, FeishuSetting::class.java)
-                Log.d(TAG, settingVo.toString())
-                if (settingVo != null) {
-                    binding!!.etWebhook.setText(settingVo.webhook)
-                    binding!!.etSecret.setText(settingVo.secret)
-                    binding!!.sbAtAll.isChecked = settingVo.atAll
-                    binding!!.etAtOpenIds.setText(settingVo.atOpenIds)
-                    binding!!.rgMsgType.check(settingVo.getMsgTypeCheckId())
-                    binding!!.etTitleTemplate.setText(settingVo.titleTemplate)
-                    binding!!.etMessageCard.setText(settingVo.messageCard)
-                }
-            }
+        }, { e ->
+            e.printStackTrace()
+            Log.e(TAG, "onError:$e")
         })
     }
 
-    override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        binding!!.sbAtAll.setOnCheckedChangeListener(this)
-        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(this) { mCountDownHelper?.finish() }
-    }
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun FeishuContent(
+        isNew: Boolean,
+        sender: Sender?,
+    ) {
+        var name by remember { mutableStateOf(if (sender != null) sender.name else "") }
+        var isEnabled by remember { mutableStateOf(if (sender != null) sender.status == 1 else true) }
 
-    override fun onCheckedChanged(buttonView: CompoundButton, isChecked: Boolean) {
-        if (isChecked) {
-            binding!!.layoutAtOpenIds.visibility = View.GONE
-            binding!!.etAtOpenIds.setText("")
-        } else {
-            binding!!.layoutAtOpenIds.visibility = View.VISIBLE
+        var settingVo by remember {
+            mutableStateOf(
+                if (sender != null) {
+                    Gson().fromJson(sender.jsonSetting, FeishuSetting::class.java) ?: FeishuSetting()
+                } else {
+                    FeishuSetting()
+                }
+            )
         }
-    }
 
-    @SingleClick
-    override fun onClick(v: View) {
-        try {
-            when (v.id) {
+        var webhook by remember { mutableStateOf(settingVo.webhook) }
+        var secret by remember { mutableStateOf(settingVo.secret) }
+        var atAll by remember { mutableStateOf(settingVo.atAll) }
+        var atOpenIds by remember { mutableStateOf(settingVo.atOpenIds) }
+        var msgType by remember { mutableStateOf(settingVo.msgType) }
+        var titleTemplate by remember { mutableStateOf(settingVo.titleTemplate) }
+        var messageCard by remember { mutableStateOf(settingVo.messageCard) }
 
-                R.id.btn_test -> {
-                    mCountDownHelper?.start()
-                    Thread {
-                        try {
-                            val settingVo = checkSetting()
-                            Log.d(TAG, settingVo.toString())
-                            val name = binding!!.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
-                            val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
-                            FeishuUtils.sendMsg(settingVo, msgInfo)
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                            Log.e(TAG, "onClick error:$e")
-                            LiveEventBus.get(EVENT_TOAST_ERROR, String::class.java).post(e.message.toString())
-                        }
-                        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).post("finish")
-                    }.start()
-                    return
-                }
+        var countDownSeconds by remember { mutableStateOf(0) }
+        var showDeleteConfirm by remember { mutableStateOf(false) }
 
-                R.id.btn_del -> {
-                    if (senderId <= 0 || isClone) {
-                        popToBack()
-                        return
-                    }
+        val showAtOpenIds = !atAll
+        val showInteractive = msgType == "interactive"
 
-                    MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        viewModel.delete(senderId)
-                        XToastUtils.success(R.string.delete_sender_toast)
-                        popToBack()
-                    }.show()
-                    return
-                }
-
-                R.id.btn_save -> {
-                    val name = binding!!.etName.text.toString().trim()
-                    if (TextUtils.isEmpty(name)) {
-                        throw Exception(getString(R.string.invalid_name))
-                    }
-
-                    val status = if (binding!!.sbEnable.isChecked) 1 else 0
-                    val settingVo = checkSetting()
-                    if (isClone) senderId = 0
-                    val senderNew = Sender(senderId, senderType, name, Gson().toJson(settingVo), status)
-                    Log.d(TAG, senderNew.toString())
-
-                    viewModel.insertOrUpdate(senderNew)
-                    XToastUtils.success(R.string.tipSaveSuccess)
-                    popToBack()
-                    return
+        // 测试完成后重置倒计时
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            val disposable = LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observeForever {
+                if (it == "finish") {
+                    countDownSeconds = 0
                 }
             }
-        } catch (e: Exception) {
-            XToastUtils.error(e.message.toString())
-            e.printStackTrace()
-            Log.e(TAG, "onClick error:$e")
+        }
+
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 名称 + 启用开关
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.sender_name_status),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        BasicTextField(
+                            value = name,
+                            onValueChange = { newValue: String -> name = newValue },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        CupertinoSwitch(
+                            checked = isEnabled,
+                            onCheckedChange = { isEnabled = it },
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // webhook
+                    fieldRow(label = getString(R.string.feishu_webhook), value = webhook, onChange = { webhook = it })
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // secret
+                    fieldRow(label = getString(R.string.feishu_secret), value = secret, onChange = { secret = it })
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // @所有人 + @指定人
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.is_at_all),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        CupertinoSwitch(
+                            checked = atAll,
+                            onCheckedChange = {
+                                atAll = it
+                                if (it) atOpenIds = ""
+                            },
+                        )
+                    }
+
+                    if (showAtOpenIds) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        fieldRow(
+                            label = getString(R.string.specified_member),
+                            value = atOpenIds,
+                            onChange = { atOpenIds = it },
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 消息类型
+                    selectableGroup(
+                        label = getString(R.string.feishu_msg_type),
+                        entries = listOf(
+                            Pair("interactive", getString(R.string.feishu_msg_type_interactive)),
+                            Pair("text", getString(R.string.feishu_msg_type_text)),
+                        ),
+                        selected = msgType,
+                        onSelect = { msgType = it },
+                    )
+
+                    if (showInteractive) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        // 标题模板
+                        fieldRow(
+                            label = getString(R.string.title_template),
+                            value = titleTemplate,
+                            onChange = { titleTemplate = it },
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        // 消息卡片
+                        fieldRow(
+                            label = getString(R.string.feishu_msg_type_interactive_message_card),
+                            value = messageCard,
+                            onChange = { messageCard = it },
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 底部按钮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (senderId > 0 && !isClone && !showDeleteConfirm) {
+                            CupertinoButton(
+                                onClick = { showDeleteConfirm = true },
+                                size = CupertinoButtonSize.Small,
+                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                            ) {
+                                CupertinoText(text = getString(R.string.del))
+                            }
+                        } else if (showDeleteConfirm) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                            ) {
+                                CupertinoButton(
+                                    onClick = {
+                                        scope.launch {
+                                            Core.sender.delete(senderId)
+                                            XToastUtils.success(getString(R.string.delete_sender_toast))
+                                            popToBack()
+                                        }
+                                    },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                                ) {
+                                    CupertinoText(text = getString(R.string.lab_yes))
+                                }
+                                CupertinoButton(
+                                    onClick = { showDeleteConfirm = false },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                                ) {
+                                    CupertinoText(text = getString(R.string.lab_no))
+                                }
+                            }
+                        } else {
+                            CupertinoButton(
+                                onClick = { popToBack() },
+                                size = CupertinoButtonSize.Small,
+                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                            ) {
+                                CupertinoText(text = getString(R.string.discard))
+                            }
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                val nameVal = name.trim()
+                                if (TextUtils.isEmpty(nameVal)) {
+                                    XToastUtils.error(getString(R.string.invalid_name))
+                                    return@CupertinoButton
+                                }
+                                val webhookVal = webhook.trim()
+                                if (!CommonUtils.checkUrl(webhookVal, false)) {
+                                    XToastUtils.error(getString(R.string.invalid_webhook))
+                                    return@CupertinoButton
+                                }
+                                val atOpenIdsVal = atOpenIds.trim()
+                                val titleVal = titleTemplate.trim()
+                                val cardVal = messageCard.trim()
+                                if (showInteractive) {
+                                    try {
+                                        JsonParser.parseString(cardVal)
+                                    } catch (e: Exception) {
+                                        XToastUtils.error(getString(R.string.invalid_message_card))
+                                        return@CupertinoButton
+                                    }
+                                }
+
+                                val newSetting = FeishuSetting(
+                                    webhookVal, secret.trim(), msgType, titleVal, cardVal, atAll, atOpenIdsVal,
+                                )
+                                val status = if (isEnabled) 1 else 0
+                                val newSender = Sender(senderId, senderType, nameVal, Gson().toJson(newSetting), status)
+
+                                scope.launch {
+                                    if (isClone || senderId <= 0) {
+                                        Core.sender.insert(newSender)
+                                    } else {
+                                        Core.sender.update(newSender)
+                                    }
+                                    XToastUtils.success(getString(R.string.tipSaveSuccess))
+                                    popToBack()
+                                }
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.save))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                countDownSeconds = SettingUtils.requestTimeout
+                                val nameVal = name.trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
+                                val settingVo = FeishuSetting(
+                                    webhook, secret, msgType, titleTemplate, messageCard, atAll, atOpenIds,
+                                )
+                                val msgInfo = MsgInfo(
+                                    "sms",
+                                    getString(R.string.test_phone_num),
+                                    String.format(getString(R.string.test_sender_sms), nameVal),
+                                    Date(),
+                                    getString(R.string.test_sim_info),
+                                )
+                                Thread {
+                                    try {
+                                        cn.ppps.forwarder.utils.sender.FeishuUtils.sendMsg(settingVo, msgInfo)
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                        Log.e(TAG, "onClick error:$e")
+                                        LiveEventBus.get(EVENT_TOAST_ERROR, String::class.java).post(e.message.toString())
+                                    }
+                                    LiveEventBus.get(KEY_SENDER_TEST, String::class.java).post("finish")
+                                }.start()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                        ) {
+                            CupertinoText(text = if (countDownSeconds > 0) getString(R.string.seconds_n, countDownSeconds) else getString(R.string.test))
+                        }
+                    }
+                }
+            }
         }
     }
 
-    private fun checkSetting(): FeishuSetting {
-        val webhook = binding!!.etWebhook.text.toString().trim()
-        if (!CommonUtils.checkUrl(webhook, false)) {
-            throw Exception(getString(R.string.invalid_webhook))
+    @Composable
+    private fun fieldRow(
+        label: String,
+        value: String,
+        onChange: (String) -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            CupertinoText(
+                text = label,
+                style = CupertinoTheme.typography.body,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
         }
-
-        val secret = binding!!.etSecret.text.toString().trim()
-        val atAll = binding!!.sbAtAll.isChecked
-        val atOpenIds = binding!!.etAtOpenIds.text.toString().trim()
-        val msgType = if (binding!!.rgMsgType.checkedRadioButtonId == R.id.rb_msg_type_interactive) "interactive" else "text"
-        val title = binding!!.etTitleTemplate.text.toString().trim()
-        val messageCard = binding!!.etMessageCard.text.toString().trim()
-
-        try {
-            JsonParser.parseString(messageCard)
-        } catch (e: Exception) {
-            Log.e(TAG, "checkSetting error:$e")
-            throw Exception(getString(R.string.invalid_message_card))
-        }
-
-        return FeishuSetting(webhook, secret, msgType, title, messageCard, atAll, atOpenIds)
     }
 
-    override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
-        super.onDestroyView()
+    @Composable
+    private fun selectableGroup(
+        label: String,
+        entries: List<Pair<String, String>>,
+        selected: String,
+        onSelect: (String) -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            CupertinoText(
+                text = label,
+                style = CupertinoTheme.typography.body,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                entries.forEach { (key, labelText) ->
+                    val isSelected = selected == key
+                    CupertinoButton(
+                        onClick = { onSelect(key) },
+                        size = CupertinoButtonSize.Small,
+                        colors = if (isSelected) {
+                            io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                        } else {
+                            io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                        },
+                    ) {
+                        CupertinoText(text = labelText)
+                    }
+                }
+            }
+        }
     }
-
 }
