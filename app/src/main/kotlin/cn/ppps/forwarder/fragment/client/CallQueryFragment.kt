@@ -1,64 +1,75 @@
 package cn.ppps.forwarder.fragment.client
 
+import android.text.TextUtils
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import androidx.recyclerview.widget.RecyclerView
-import com.alibaba.android.vlayout.DelegateAdapter
-import com.alibaba.android.vlayout.VirtualLayoutManager
-import com.alibaba.android.vlayout.layout.LinearLayoutHelper
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
-import cn.ppps.forwarder.adapter.base.broccoli.BroccoliSimpleDelegateAdapter
-import cn.ppps.forwarder.adapter.base.delegate.SimpleDelegateAdapter
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentClientCallQueryBinding
 import cn.ppps.forwarder.entity.CallInfo
 import cn.ppps.forwarder.server.model.BaseResponse
 import cn.ppps.forwarder.server.model.CallQueryData
 import cn.ppps.forwarder.utils.Base64
-import cn.ppps.forwarder.utils.DataProvider
+import cn.ppps.forwarder.utils.DataProvider.emptyCallInfo
 import cn.ppps.forwarder.utils.EVENT_KEY_PHONE_NUMBERS
 import cn.ppps.forwarder.utils.EVENT_KEY_SIM_SLOT
 import cn.ppps.forwarder.utils.HttpServerUtils
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.PhoneUtils
-import cn.ppps.forwarder.utils.PlaceholderHelper
 import cn.ppps.forwarder.utils.RSACrypt
 import cn.ppps.forwarder.utils.SM4Crypt
+import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import com.jeremyliao.liveeventbus.LiveEventBus
-import com.scwang.smartrefresh.layout.api.RefreshLayout
-import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xhttp2.XHttp
 import com.xuexiang.xhttp2.callback.SimpleCallBack
 import com.xuexiang.xhttp2.exception.ApiException
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xpage.base.XPageActivity
 import com.xuexiang.xpage.core.PageOption
-import com.xuexiang.xrouter.utils.TextUtils
-import com.xuexiang.xui.adapter.recyclerview.RecyclerViewHolder
-import com.xuexiang.xui.utils.SnackbarUtils
-import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.searchview.MaterialSearchView
+import com.xuexiang.xrouter.utils.TextUtils as XRouterTextUtils
 import com.xuexiang.xutil.data.ConvertTools
 import com.xuexiang.xutil.data.DateUtils
-import com.xuexiang.xutil.resource.ResUtils.getColor
-import com.xuexiang.xutil.resource.ResUtils.getStringArray
+import com.xuexiang.xui.widget.actionbar.TitleBar
 import com.xuexiang.xutil.system.ClipboardUtils
-import me.samlss.broccoli.Broccoli
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 
 @Suppress("PrivatePropertyName")
 @Page(name = "远程查通话")
 class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
 
     private val TAG: String = CallQueryFragment::class.java.simpleName
-    private var mAdapter: SimpleDelegateAdapter<CallInfo>? = null
-    private var callType: Int = 3
-    private var pageNum: Int = 1
-    private val pageSize: Int = 20
-    private var keyword: String = ""
+
+    // UI 状态持有器，供 Fragment 与 Compose 之间共享
+    private val uiState = CallQueryUiState()
 
     override fun viewBindingInflate(
         inflater: LayoutInflater,
@@ -67,140 +78,196 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
         return FragmentClientCallQueryBinding.inflate(inflater, container, false)
     }
 
-    override fun initTitle(): TitleBar {
+    override fun initTitle(): TitleBar? {
         val titleBar = super.initTitle()!!.setImmersive(false)
         titleBar.setTitle(R.string.api_call_query)
-        titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_query) {
-            @SingleClick
-            override fun performAction(view: View) {
-                binding!!.searchView.showSearch()
-            }
-        })
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        val virtualLayoutManager = VirtualLayoutManager(requireContext())
-        binding!!.recyclerView.layoutManager = virtualLayoutManager
-        val viewPool = RecyclerView.RecycledViewPool()
-        binding!!.recyclerView.setRecycledViewPool(viewPool)
-        viewPool.setMaxRecycledViews(0, 10)
-
-        mAdapter = object : BroccoliSimpleDelegateAdapter<CallInfo>(
-            R.layout.adapter_call_card_view_list_item,
-            LinearLayoutHelper(),
-            DataProvider.emptyCallInfo
-        ) {
-            override fun onBindData(
-                holder: RecyclerViewHolder,
-                model: CallInfo,
-                position: Int,
-            ) {
-                val from = if (TextUtils.isEmpty(model.name)) model.number else model.number + " | " + model.name
-                holder.text(R.id.tv_from, from)
-                holder.text(R.id.tv_time, DateUtils.getFriendlyTimeSpanByNow(model.dateLong))
-                holder.image(R.id.iv_image, model.typeImageId)
-                holder.image(R.id.iv_sim_image, model.simImageId)
-                holder.text(R.id.tv_duration, getString(R.string.call_duration) + model.duration + getString(R.string.seconds))
-
-                holder.click(R.id.iv_copy) {
-                    XToastUtils.info(String.format(getString(R.string.copied_to_clipboard), from))
-                    ClipboardUtils.copyText(from)
-                }
-                holder.click(R.id.iv_call) {
-                    XToastUtils.info(getString(R.string.local_call) + model.number)
-                    PhoneUtils.dial(model.number)
-                }
-                holder.click(R.id.iv_reply) {
-                    XToastUtils.info(getString(R.string.remote_sms) + model.number)
-                    LiveEventBus.get<Int>(EVENT_KEY_SIM_SLOT).post(model.simId)
-                    LiveEventBus.get<String>(EVENT_KEY_PHONE_NUMBERS).post(model.number)
-                    PageOption.to(SmsSendFragment::class.java).setNewActivity(true).open((context as XPageActivity?)!!)
-                }
-            }
-
-            override fun onBindBroccoli(holder: RecyclerViewHolder, broccoli: Broccoli) {
-                broccoli.addPlaceholder(PlaceholderHelper.getParameter(holder.findView(R.id.tv_from)))
-                    .addPlaceholder(PlaceholderHelper.getParameter(holder.findView(R.id.tv_time)))
-                    .addPlaceholder(PlaceholderHelper.getParameter(holder.findView(R.id.iv_sim_image)))
-                    .addPlaceholder(PlaceholderHelper.getParameter(holder.findView(R.id.tv_duration)))
-                    .addPlaceholder(PlaceholderHelper.getParameter(holder.findView(R.id.iv_image)))
-                    .addPlaceholder(PlaceholderHelper.getParameter(holder.findView(R.id.iv_copy)))
-                    .addPlaceholder(PlaceholderHelper.getParameter(holder.findView(R.id.iv_call)))
-                    .addPlaceholder(PlaceholderHelper.getParameter(holder.findView(R.id.iv_reply)))
-            }
-
+        binding!!.composeCallQuery.setContent {
+            CallQueryContent(uiState)
         }
-
-        val delegateAdapter = DelegateAdapter(virtualLayoutManager)
-        delegateAdapter.addAdapter(mAdapter)
-        binding!!.recyclerView.adapter = delegateAdapter
-
-        binding!!.tabBar.setTabTitles(getStringArray(R.array.call_type_option))
-        binding!!.tabBar.setOnTabClickListener { _, position ->
-            //XToastUtils.toast("点击了$title--$position")
-            callType = 3 - position
-            loadRemoteData(true)
-            binding!!.recyclerView.scrollToPosition(0)
-        }
-
-        //搜索框
-        binding!!.searchView.findViewById<View>(com.xuexiang.xui.R.id.search_layout).visibility = View.GONE
-        //binding!!.searchView.setVoiceSearch(true)
-        binding!!.searchView.setEllipsize(true)
-        //binding!!.searchView.setSuggestions(resources.getStringArray(R.array.query_suggestions))
-        binding!!.searchView.setOnQueryTextListener(object : MaterialSearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String): Boolean {
-                SnackbarUtils.Indefinite(view, String.format(getString(R.string.search_keyword), query)).info()
-                    .actionColor(getColor(R.color.xui_config_color_white))
-                    .setAction(getString(R.string.clear)) {
-                        keyword = ""
-                        loadRemoteData(true)
-                    }.show()
-                if (keyword != query) {
-                    keyword = query
-                    loadRemoteData(true)
-                }
-                return false
-            }
-
-            override fun onQueryTextChange(newText: String): Boolean {
-                //Do some magic
-                return false
-            }
-        })
-        binding!!.searchView.setOnSearchViewListener(object : MaterialSearchView.SearchViewListener {
-            override fun onSearchViewShown() {
-                //Do some magic
-            }
-
-            override fun onSearchViewClosed() {
-                //Do some magic
-            }
-        })
-        binding!!.searchView.setSubmitOnClick(true)
     }
 
-    override fun initListeners() {
-        //下拉刷新
-        binding!!.refreshLayout.setOnRefreshListener { refreshLayout: RefreshLayout ->
-            refreshLayout.layout.postDelayed({
-                loadRemoteData(true)
-            }, 1000)
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun CallQueryContent(uiState: CallQueryUiState) {
+        val callType = remember { mutableStateOf(uiState.callType.value) }
+        val keyword = remember { mutableStateOf(uiState.keyword.value) }
+        val callList = remember { mutableStateOf(uiState.callList.value) }
+        val isLoading = remember { mutableStateOf(false) }
+
+        // 同步 uiState 变化到本地状态
+        androidx.compose.runtime.LaunchedEffect(uiState) {
+            callType.value = uiState.callType.value
+            keyword.value = uiState.keyword.value
+            callList.value = uiState.callList.value
         }
-        //上拉加载
-        binding!!.refreshLayout.setOnLoadMoreListener { refreshLayout: RefreshLayout ->
-            refreshLayout.layout.postDelayed({
-                loadRemoteData(false)
-            }, 1000)
+
+        val context = LocalContext.current
+        val callTypeOptions = arrayOf(
+            getString(R.string.call_type_option_missed),
+            getString(R.string.call_type_option_call_out),
+            getString(R.string.call_type_option_received)
+        )
+
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // 通话类型选择（三个按钮）
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        repeat(3) { index ->
+                            val typeValue = 3 - index
+                            CupertinoButton(
+                                onClick = {
+                                    callType.value = typeValue
+                                    uiState.callType.value = typeValue
+                                },
+                                size = CupertinoButtonSize.Small,
+                                colors = if (callType.value == typeValue)
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+                                else
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                            ) {
+                                CupertinoText(text = callTypeOptions[index])
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 搜索框
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.search_keyword),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        BasicTextField(
+                            value = keyword.value,
+                            onValueChange = { newValue: String ->
+                                keyword.value = newValue
+                                uiState.keyword.value = newValue
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    // 查询按钮
+                    CupertinoButton(
+                        onClick = {
+                            isLoading.value = true
+                            uiState.pageNum.value = 1
+                            loadRemoteData(refresh = true, uiState, isLoading)
+                        },
+                        size = CupertinoButtonSize.Small,
+                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                    ) {
+                        CupertinoText(text = getString(R.string.query))
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    if (isLoading.value) {
+                        CupertinoText(
+                            text = getString(R.string.loading),
+                            style = CupertinoTheme.typography.body,
+                        )
+                    } else if (callList.value.isEmpty()) {
+                        CupertinoText(
+                            text = getString(R.string.no_data),
+                            style = CupertinoTheme.typography.body,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            itemsIndexed(callList.value) { index, call ->
+                                val from = if (call.name.isEmpty()) call.number else call.number + " | " + call.name
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        CupertinoText(
+                                            text = from,
+                                            style = CupertinoTheme.typography.body,
+                                        )
+                                        CupertinoText(
+                                            text = DateUtils.getFriendlyTimeSpanByNow(call.dateLong),
+                                            style = CupertinoTheme.typography.caption1,
+                                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                                        )
+                                        CupertinoText(
+                                            text = getString(R.string.call_duration) + call.duration + getString(R.string.seconds),
+                                            style = CupertinoTheme.typography.body,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(16.dp))
+                                    // 复制
+                                    IconButton(
+                                        onClick = {
+                                            XToastUtils.info(String.format(getString(R.string.copied_to_clipboard), from))
+                                            ClipboardUtils.copyText(from)
+                                        },
+                                    ) {
+                                        CupertinoText(text = getString(R.string.copy))
+                                    }
+                                    // 拨打
+                                    IconButton(
+                                        onClick = {
+                                            XToastUtils.info(getString(R.string.local_call) + call.number)
+                                            PhoneUtils.dial(call.number)
+                                        },
+                                    ) {
+                                        CupertinoText(text = getString(R.string.call))
+                                    }
+                                    // 回复（发短信）
+                                    IconButton(
+                                        onClick = {
+                                            XToastUtils.info(getString(R.string.remote_sms) + call.number)
+                                            LiveEventBus.get<Int>(EVENT_KEY_SIM_SLOT).post(call.simId)
+                                            LiveEventBus.get<String>(EVENT_KEY_PHONE_NUMBERS).post(call.number)
+                                            val activity = context as? XPageActivity
+                                            if (activity != null) {
+                                                PageOption.to(SmsSendFragment::class.java)
+                                                    .setNewActivity(true)
+                                                    .open(activity)
+                                            }
+                                        },
+                                    ) {
+                                        CupertinoText(text = getString(R.string.reply))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
-        binding!!.refreshLayout.autoRefresh() //第一次进入触发自动刷新，演示效果
     }
 
-    private fun loadRemoteData(refresh: Boolean) {
+    private fun loadRemoteData(refresh: Boolean, uiState: CallQueryUiState, isLoading: androidx.compose.runtime.MutableState<Boolean>) {
+        if (refresh) uiState.pageNum.value = 1
 
         val requestUrl: String = HttpServerUtils.serverAddress + "/call/query"
         Log.i(TAG, "requestUrl:$requestUrl")
@@ -213,8 +280,7 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
             msgMap["sign"] = HttpServerUtils.calcSign(timestamp.toString(), clientSignKey)
         }
 
-        if (refresh) pageNum = 1
-        msgMap["data"] = CallQueryData(callType, pageNum, pageSize, keyword)
+        msgMap["data"] = CallQueryData(uiState.callType.value, uiState.pageNum.value, 20, uiState.keyword.value)
 
         var requestMsg: String = Gson().toJson(msgMap)
         Log.i(TAG, "requestMsg:$requestMsg")
@@ -232,6 +298,7 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
                     XToastUtils.error(getString(R.string.request_failed) + e.message)
                     e.printStackTrace()
                     Log.e(TAG, e.toString())
+                    isLoading.value = false
                     return
                 }
                 postRequest.upString(requestMsg)
@@ -240,7 +307,6 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
             3 -> {
                 try {
                     val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
-                    //requestMsg = Base64.encode(requestMsg.toByteArray())
                     val encryptCBC = SM4Crypt.encrypt(requestMsg.toByteArray(), sm4Key)
                     requestMsg = ConvertTools.bytes2HexString(encryptCBC)
                     Log.i(TAG, "requestMsg: $requestMsg")
@@ -248,6 +314,7 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
                     XToastUtils.error(getString(R.string.request_failed) + e.message)
                     e.printStackTrace()
                     Log.e(TAG, e.toString())
+                    isLoading.value = false
                     return
                 }
                 postRequest.upString(requestMsg)
@@ -261,6 +328,7 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
         postRequest.execute(object : SimpleCallBack<String>() {
             override fun onError(e: ApiException) {
                 XToastUtils.error(e.displayMessage)
+                isLoading.value = false
             }
 
             override fun onSuccess(response: String) {
@@ -279,15 +347,14 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
                     }
                     val resp: BaseResponse<List<CallInfo>?> = Gson().fromJson(json, object : TypeToken<BaseResponse<List<CallInfo>?>>() {}.type)
                     if (resp.code == 200) {
-                        pageNum++
+                        uiState.pageNum.value++
+                        val list = resp.data ?: emptyList()
                         if (refresh) {
-                            mAdapter!!.refresh(resp.data)
-                            binding!!.refreshLayout.finishRefresh()
-                            binding!!.recyclerView.scrollToPosition(0)
+                            uiState.callList.value = list
                         } else {
-                            mAdapter!!.loadMore(resp.data)
-                            binding!!.refreshLayout.finishLoadMore()
+                            uiState.callList.value = uiState.callList.value + list
                         }
+                        XToastUtils.success(getString(R.string.request_succeeded))
                     } else {
                         XToastUtils.error(getString(R.string.request_failed) + resp.msg)
                     }
@@ -295,10 +362,17 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
                     e.printStackTrace()
                     Log.e(TAG, e.toString())
                     XToastUtils.error(getString(R.string.request_failed) + response)
+                } finally {
+                    isLoading.value = false
                 }
             }
         })
-
     }
 
+    private class CallQueryUiState {
+        val callType = mutableStateOf(3)
+        val keyword = mutableStateOf("")
+        val callList = mutableStateOf(emptyList<CallInfo>())
+        val pageNum = mutableStateOf(1)
+    }
 }
