@@ -1,75 +1,68 @@
 package cn.ppps.forwarder.fragment.action
 
-import android.annotation.SuppressLint
 import android.content.Intent
-import android.location.Criteria
-import android.text.TextUtils
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.CompoundButton
-import androidx.lifecycle.Observer
-import androidx.work.Data
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import com.google.gson.Gson
-import com.hjq.permissions.OnPermissionCallback
-import com.hjq.permissions.XXPermissions
-import com.hjq.permissions.permission.PermissionLists
-import com.hjq.permissions.permission.base.IPermission
-import cn.ppps.forwarder.App
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
-import cn.ppps.forwarder.adapter.spinner.AppListAdapterItem
-import cn.ppps.forwarder.adapter.spinner.AppListSpinnerAdapter
 import cn.ppps.forwarder.core.BaseFragment
-import cn.ppps.forwarder.core.setOnCupertinoFocusChangeListener
 import cn.ppps.forwarder.databinding.FragmentTasksActionSettingsBinding
-import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.entity.TaskSetting
 import cn.ppps.forwarder.entity.action.SettingsSetting
-import cn.ppps.forwarder.service.NotificationService
-import cn.ppps.forwarder.utils.CommonUtils
-import cn.ppps.forwarder.utils.EVENT_LOAD_APP_LIST
+import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.utils.KEY_BACK_DATA_ACTION
 import cn.ppps.forwarder.utils.KEY_BACK_DESCRIPTION_ACTION
 import cn.ppps.forwarder.utils.KEY_EVENT_DATA_ACTION
 import cn.ppps.forwarder.utils.Log
-import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.TASK_ACTION_SETTINGS
 import cn.ppps.forwarder.utils.TaskWorker
 import cn.ppps.forwarder.utils.XToastUtils
-import cn.ppps.forwarder.workers.ActionWorker
-import cn.ppps.forwarder.workers.LoadAppListWorker
-import com.jeremyliao.liveeventbus.LiveEventBus
-import com.xuexiang.xaop.annotation.SingleClick
+import com.google.gson.Gson
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
-import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xutil.XUtil
+import androidx.work.Data
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSwitch
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 import java.util.Date
 
 @Page(name = "Settings")
 @Suppress("PrivatePropertyName", "DEPRECATION")
-class SettingsFragment : BaseFragment<FragmentTasksActionSettingsBinding?>(), View.OnClickListener {
+class SettingsFragment : BaseFragment<FragmentTasksActionSettingsBinding?>() {
 
     private val TAG: String = SettingsFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
-    private var mCountDownHelper: CountDownButtonHelper? = null
-
-    //已安装App信息列表
-    private val appListSpinnerList = ArrayList<AppListAdapterItem>()
-    private lateinit var appListSpinnerAdapter: AppListSpinnerAdapter<*>
-    private val appListObserver = Observer { it: String ->
-        Log.d(TAG, "EVENT_LOAD_APP_LIST: $it")
-        initAppSpinner()
-    }
 
     @JvmField
     @AutoWired(name = KEY_EVENT_DATA_ACTION)
     var eventData: String? = null
+
+    // UI 状态
+    private val uiState = SettingsUiState()
 
     override fun initArgs() {
         XRouter.getInstance().inject(this)
@@ -83,416 +76,436 @@ class SettingsFragment : BaseFragment<FragmentTasksActionSettingsBinding?>(), Vi
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false).setTitle(R.string.task_settings)
+        val titleBar = super.initTitle()!!.setImmersive(false).setTitle(R.string.task_settings)
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, 1)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
-            }
-        })
-
-        Log.d(TAG, "initViews eventData:$eventData")
-        var settingVo = SettingsSetting(getString(R.string.task_settings_tips))
+        // 恢复设置
         if (eventData != null) {
-            settingVo = Gson().fromJson(eventData, SettingsSetting::class.java)
+            val settingVo = Gson().fromJson(eventData, SettingsSetting::class.java)
             Log.d(TAG, "initViews settingVo:$settingVo")
+            uiState.enableSms = settingVo.enableSms
+            uiState.enablePhone = settingVo.enablePhone
+            uiState.enableCallType1 = settingVo.enableCallType1
+            uiState.enableCallType2 = settingVo.enableCallType2
+            uiState.enableCallType3 = settingVo.enableCallType3
+            uiState.enableCallType4 = settingVo.enableCallType4
+            uiState.enableCallType5 = settingVo.enableCallType5
+            uiState.enableCallType6 = settingVo.enableCallType6
+            uiState.enableAppNotify = settingVo.enableAppNotify
+            uiState.enableCancelAppNotify = settingVo.enableCancelAppNotify
+            uiState.enableNotUserPresent = settingVo.enableNotUserPresent
+            uiState.enableLocation = settingVo.enableLocation
+            uiState.locationAccuracy = settingVo.locationAccuracy
+            uiState.locationPowerRequirement = settingVo.locationPowerRequirement
+            uiState.locationMinInterval = settingVo.locationMinInterval
+            uiState.locationMinDistance = settingVo.locationMinDistance
+            uiState.enableSmsCommand = settingVo.enableSmsCommand
+            uiState.smsCommandSafePhone = settingVo.smsCommandSafePhone
+            uiState.enableLoadAppList = settingVo.enableLoadAppList
+            uiState.enableLoadUserAppList = settingVo.enableLoadUserAppList
+            uiState.enableLoadSystemAppList = settingVo.enableLoadSystemAppList
+            uiState.cancelExtraAppNotify = settingVo.cancelExtraAppNotify
+            uiState.duplicateMessagesLimits = settingVo.duplicateMessagesLimits
         }
-        binding!!.sbEnableSms.isChecked = settingVo.enableSms
-        binding!!.sbEnablePhone.isChecked = settingVo.enablePhone
-        binding!!.scbCallType1.isChecked = settingVo.enableCallType1
-        binding!!.scbCallType2.isChecked = settingVo.enableCallType2
-        binding!!.scbCallType3.isChecked = settingVo.enableCallType3
-        binding!!.scbCallType4.isChecked = settingVo.enableCallType4
-        binding!!.scbCallType5.isChecked = settingVo.enableCallType5
-        binding!!.scbCallType6.isChecked = settingVo.enableCallType6
-        binding!!.sbEnableAppNotify.isChecked = settingVo.enableAppNotify
-        binding!!.scbCancelAppNotify.isChecked = settingVo.enableCancelAppNotify
-        binding!!.scbNotUserPresent.isChecked = settingVo.enableNotUserPresent
-        binding!!.sbEnableLocation.isChecked = settingVo.enableLocation
-        binding!!.rgAccuracy.check(
-            when (settingVo.locationAccuracy) {
-                Criteria.ACCURACY_FINE -> R.id.rb_accuracy_fine
-                Criteria.ACCURACY_COARSE -> R.id.rb_accuracy_coarse
-                Criteria.NO_REQUIREMENT -> R.id.rb_accuracy_no_requirement
-                else -> R.id.rb_accuracy_fine
-            }
-        )
-        binding!!.rgPowerRequirement.check(
-            when (settingVo.locationPowerRequirement) {
-                Criteria.POWER_HIGH -> R.id.rb_power_requirement_high
-                Criteria.POWER_MEDIUM -> R.id.rb_power_requirement_medium
-                Criteria.POWER_LOW -> R.id.rb_power_requirement_low
-                Criteria.NO_REQUIREMENT -> R.id.rb_power_requirement_no_requirement
-                else -> R.id.rb_power_requirement_low
-            }
-        )
-        binding!!.etMinInterval.setText((settingVo.locationMinInterval / 1000).toString())
-        binding!!.etMinDistance.setText(settingVo.locationMinDistance.toString())
-        binding!!.sbEnableSmsCommand.isChecked = settingVo.enableSmsCommand
-        binding!!.etSafePhone.setText(settingVo.smsCommandSafePhone)
-        binding!!.sbEnableLoadAppList.isChecked = settingVo.enableLoadAppList
-        binding!!.scbLoadUserApp.isChecked = settingVo.enableLoadUserAppList
-        binding!!.scbLoadSystemApp.isChecked = settingVo.enableLoadSystemAppList
-        binding!!.etAppList.setText(settingVo.cancelExtraAppNotify)
-        binding!!.xsbDuplicateMessagesLimits.setDefaultValue(settingVo.duplicateMessagesLimits)
+
+        binding!!.composeActionSettings.setContent {
+            SettingsContent(uiState)
+        }
     }
 
-    override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
-        super.onDestroyView()
-    }
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun SettingsContent(uiState: SettingsUiState) {
+        // 同步 uiState 到局部状态
+        var enableSms by remember { mutableStateOf(uiState.enableSms) }
+        var enablePhone by remember { mutableStateOf(uiState.enablePhone) }
+        var enableCallType1 by remember { mutableStateOf(uiState.enableCallType1) }
+        var enableCallType2 by remember { mutableStateOf(uiState.enableCallType2) }
+        var enableCallType3 by remember { mutableStateOf(uiState.enableCallType3) }
+        var enableCallType4 by remember { mutableStateOf(uiState.enableCallType4) }
+        var enableCallType5 by remember { mutableStateOf(uiState.enableCallType5) }
+        var enableCallType6 by remember { mutableStateOf(uiState.enableCallType6) }
+        var enableAppNotify by remember { mutableStateOf(uiState.enableAppNotify) }
+        var enableCancelAppNotify by remember { mutableStateOf(uiState.enableCancelAppNotify) }
+        var enableNotUserPresent by remember { mutableStateOf(uiState.enableNotUserPresent) }
+        var enableLocation by remember { mutableStateOf(uiState.enableLocation) }
+        var locationAccuracy by remember { mutableStateOf(uiState.locationAccuracy) }
+        var locationPowerRequirement by remember { mutableStateOf(uiState.locationPowerRequirement) }
+        var locationMinInterval by remember { mutableStateOf(uiState.locationMinInterval.toString()) }
+        var locationMinDistance by remember { mutableStateOf(uiState.locationMinDistance.toString()) }
+        var enableSmsCommand by remember { mutableStateOf(uiState.enableSmsCommand) }
+        var smsCommandSafePhone by remember { mutableStateOf(uiState.smsCommandSafePhone) }
+        var enableLoadAppList by remember { mutableStateOf(uiState.enableLoadAppList) }
+        var enableLoadUserAppList by remember { mutableStateOf(uiState.enableLoadUserAppList) }
+        var enableLoadSystemAppList by remember { mutableStateOf(uiState.enableLoadSystemAppList) }
+        var cancelExtraAppNotify by remember { mutableStateOf(uiState.cancelExtraAppNotify) }
+        var duplicateMessagesLimits by remember { mutableStateOf(uiState.duplicateMessagesLimits.toString()) }
 
-    @SuppressLint("SetTextI18n")
-    override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-
-        //监听已安装App信息列表加载完成事件
-        LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java).observeStickyForever(appListObserver)
-
-        binding!!.sbEnableSms.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked) {
-                XXPermissions.with(this)
-                    // 接收 WAP 推送消息
-                    .permission(PermissionLists.getReceiveWapPushPermission())
-                    // 接收彩信
-                    .permission(PermissionLists.getReceiveMmsPermission())
-                    // 接收短信
-                    .permission(PermissionLists.getReceiveSmsPermission())
-                    // 发送短信
-                    //.permission(PermissionLists.getSendSmsPermission())
-                    // 读取短信
-                    .permission(PermissionLists.getReadSmsPermission())
-                    .request(object : OnPermissionCallback {
-                        override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                            val allGranted = deniedList.isEmpty()
-                            if (!allGranted) {
-                                // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                                val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
-                                if (doNotAskAgain) {
-                                    XToastUtils.error(R.string.toast_denied_never)
-                                    // 如果是被永久拒绝就跳转到应用权限系统设置页面
-                                    XXPermissions.startPermissionActivity(requireContext(), deniedList)
-                                }
-                                // 处理权限请求失败的逻辑
-                                binding!!.sbEnableSms.isChecked = false
-                                return
-                            }
-                            // 处理权限请求成功的逻辑
-                            XToastUtils.info(R.string.toast_granted_all)
-                        }
-                    })
-            }
+        // 同步 uiState 变化
+        androidx.compose.runtime.LaunchedEffect(uiState) {
+            enableSms = uiState.enableSms
+            enablePhone = uiState.enablePhone
+            enableCallType1 = uiState.enableCallType1
+            enableCallType2 = uiState.enableCallType2
+            enableCallType3 = uiState.enableCallType3
+            enableCallType4 = uiState.enableCallType4
+            enableCallType5 = uiState.enableCallType5
+            enableCallType6 = uiState.enableCallType6
+            enableAppNotify = uiState.enableAppNotify
+            enableCancelAppNotify = uiState.enableCancelAppNotify
+            enableNotUserPresent = uiState.enableNotUserPresent
+            enableLocation = uiState.enableLocation
+            locationAccuracy = uiState.locationAccuracy
+            locationPowerRequirement = uiState.locationPowerRequirement
+            locationMinInterval = uiState.locationMinInterval.toString()
+            locationMinDistance = uiState.locationMinDistance.toString()
+            enableSmsCommand = uiState.enableSmsCommand
+            smsCommandSafePhone = uiState.smsCommandSafePhone
+            enableLoadAppList = uiState.enableLoadAppList
+            enableLoadUserAppList = uiState.enableLoadUserAppList
+            enableLoadSystemAppList = uiState.enableLoadSystemAppList
+            cancelExtraAppNotify = uiState.cancelExtraAppNotify
+            duplicateMessagesLimits = uiState.duplicateMessagesLimits.toString()
         }
 
-        binding!!.sbEnablePhone.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked) {
-                XXPermissions.with(this)
-                    // 读取电话状态
-                    .permission(PermissionLists.getReadPhoneStatePermission())
-                    // 读取手机号码
-                    .permission(PermissionLists.getReadPhoneNumbersPermission())
-                    // 读取通话记录
-                    .permission(PermissionLists.getReadCallLogPermission())
-                    // 读取联系人
-                    .permission(PermissionLists.getReadContactsPermission())
-                    .request(object : OnPermissionCallback {
-                        override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                            val allGranted = deniedList.isEmpty()
-                            if (!allGranted) {
-                                // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                                val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
-                                if (doNotAskAgain) {
-                                    XToastUtils.error(R.string.toast_denied_never)
-                                    // 如果是被永久拒绝就跳转到应用权限系统设置页面
-                                    XXPermissions.startPermissionActivity(requireContext(), deniedList)
-                                }
-                                // 处理权限请求失败的逻辑
-                                binding!!.sbEnablePhone.isChecked = false
-                                return
-                            }
-                            // 处理权限请求成功的逻辑
-                            XToastUtils.info(R.string.toast_granted_all)
-                        }
-                    })
-            }
-        }
-
-        binding!!.sbEnableAppNotify.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked) {
-                XXPermissions.with(this)
-                    .permission(
-                        PermissionLists.getBindNotificationListenerServicePermission(
-                            NotificationService::class.java
-                        )
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // 标题
+                    CupertinoText(
+                        text = getString(R.string.task_settings),
+                        style = CupertinoTheme.typography.body,
                     )
-                    .request(object : OnPermissionCallback {
-                        override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                            val allGranted = deniedList.isEmpty()
-                            if (!allGranted) {
-                                binding!!.sbEnableAppNotify.isChecked = false
-                                XToastUtils.error(R.string.tips_notification_listener)
-                                return
-                            }
-                            binding!!.sbEnableAppNotify.isChecked = true
-                            CommonUtils.toggleNotificationListenerService(requireContext())
-                        }
-                    })
-            }
-        }
+                    Spacer(modifier = Modifier.height(16.dp))
 
-        binding!!.sbEnableLocation.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked) {
-                XXPermissions.with(this)
-                    .permission(PermissionLists.getAccessCoarseLocationPermission())
-                    .permission(PermissionLists.getAccessFineLocationPermission())
-                    .permission(PermissionLists.getAccessBackgroundLocationPermission())
-                    .request(object : OnPermissionCallback {
-                        override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                            val allGranted = deniedList.isEmpty()
-                            if (!allGranted) {
-                                // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                                val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
-                                if (doNotAskAgain) {
-                                    XToastUtils.error(R.string.toast_denied_never)
-                                    // 如果是被永久拒绝就跳转到应用权限系统设置页面
-                                    XXPermissions.startPermissionActivity(requireContext(), deniedList)
-                                }
-                                // 处理权限请求失败的逻辑
-                                binding!!.sbEnableLocation.isChecked = false
-                                return
-                            }
+                    // SMS 转发
+                    switchRow(label = "转发短信", checked = enableSms, onChange = { enableSms = it })
+                    // 电话转发
+                    switchRow(label = "转发通话", checked = enablePhone, onChange = { enablePhone = it })
+                    Spacer(modifier = Modifier.height(8.dp))
+                    // 通话类型
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(text = "通话类型", style = CupertinoTheme.typography.caption1, color = CupertinoTheme.colorScheme.secondaryLabel)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            switchRowCompact(label = "来电挂机", checked = enableCallType1, onChange = { enableCallType1 = it })
+                            switchRowCompact(label = "去电挂机", checked = enableCallType2, onChange = { enableCallType2 = it })
+                            switchRowCompact(label = "未接来电", checked = enableCallType3, onChange = { enableCallType3 = it })
+                            switchRowCompact(label = "来电提醒", checked = enableCallType4, onChange = { enableCallType4 = it })
+                            switchRowCompact(label = "来电接通", checked = enableCallType5, onChange = { enableCallType5 = it })
+                            switchRowCompact(label = "去电拨出", checked = enableCallType6, onChange = { enableCallType6 = it })
                         }
-                    })
-            }
-        }
-        //设置位置更新最小时间间隔（单位：毫秒）； 默认间隔：10000毫秒，最小间隔：1000毫秒
-        binding!!.etMinInterval.setOnCupertinoFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
-                val inputText = binding!!.etMinInterval.text.toString()
-                if (inputText.isEmpty() || inputText == "0") {
-                    binding!!.etMinInterval.setText("1")
-                    binding!!.etMinInterval.setSelection(binding!!.etMinInterval.text.length) // 将光标移至文本末尾
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 应用通知
+                    switchRow(label = "转发应用通知", checked = enableAppNotify, onChange = { enableAppNotify = it })
+                    if (enableAppNotify) {
+                        switchRow(label = "自动消除通知", checked = enableCancelAppNotify, onChange = { enableCancelAppNotify = it })
+                        switchRow(label = "仅锁屏状态", checked = enableNotUserPresent, onChange = { enableNotUserPresent = it })
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 位置设置
+                    switchRow(label = "启用定位", checked = enableLocation, onChange = { enableLocation = it })
+                    if (enableLocation) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            CupertinoText(text = "位置精度", style = CupertinoTheme.typography.caption1, color = CupertinoTheme.colorScheme.secondaryLabel)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                accuracyRow(label = "高精度", value = 1, selected = locationAccuracy == 1, onChange = { locationAccuracy = it })
+                                accuracyRow(label = "粗糙", value = 2, selected = locationAccuracy == 2, onChange = { locationAccuracy = it })
+                                accuracyRow(label = "无要求", value = 3, selected = locationAccuracy == 3, onChange = { locationAccuracy = it })
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                powerRow(label = "高耗电", value = 1, selected = locationPowerRequirement == 1, onChange = { locationPowerRequirement = it })
+                                powerRow(label = "中耗电", value = 2, selected = locationPowerRequirement == 2, onChange = { locationPowerRequirement = it })
+                                powerRow(label = "低耗电", value = 3, selected = locationPowerRequirement == 3, onChange = { locationPowerRequirement = it })
+                                powerRow(label = "无要求", value = 4, selected = locationPowerRequirement == 4, onChange = { locationPowerRequirement = it })
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            numberInputRow(label = "最小间隔(秒)", value = locationMinInterval, onChange = { locationMinInterval = it })
+                            numberInputRow(label = "最小距离(米)", value = locationMinDistance, onChange = { locationMinDistance = it })
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 短信命令
+                    switchRow(label = "接受短信指令", checked = enableSmsCommand, onChange = { enableSmsCommand = it })
+                    if (enableSmsCommand) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        textInputRow(label = "安全手机号", value = smsCommandSafePhone, onChange = { smsCommandSafePhone = it }, hint = "输入手机号")
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 应用列表
+                    switchRow(label = "加载应用列表", checked = enableLoadAppList, onChange = { enableLoadAppList = it })
+                    if (enableLoadAppList) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        switchRow(label = "加载用户应用", checked = enableLoadUserAppList, onChange = { enableLoadUserAppList = it })
+                        switchRow(label = "加载系统应用", checked = enableLoadSystemAppList, onChange = { enableLoadSystemAppList = it })
+                        Spacer(modifier = Modifier.height(8.dp))
+                        textInputRow(label = "额外应用通知", value = cancelExtraAppNotify, onChange = { cancelExtraAppNotify = it }, hint = "包名，逗号分隔")
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 重复消息限制
+                    numberInputRow(label = "重复消息限制", value = duplicateMessagesLimits, onChange = { duplicateMessagesLimits = it })
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 测试按钮
+                    CupertinoButton(
+                        onClick = {
+                            testSettings()
+                        },
+                        size = CupertinoButtonSize.Small,
+                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                    ) {
+                        CupertinoText(text = getString(R.string.test))
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 底部按钮
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        CupertinoButton(
+                            onClick = {
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.discard))
+                        }
+                        CupertinoButton(
+                            onClick = {
+                                saveSettings()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.submit))
+                        }
+                    }
                 }
             }
         }
-        //设置位置更新最小距离（单位：米）；默认距离：0米
-        binding!!.etMinDistance.setOnCupertinoFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
-                val inputText = binding!!.etMinDistance.text.toString()
-                if (inputText.isEmpty()) {
-                    binding!!.etMinDistance.setText("0")
-                    binding!!.etMinDistance.setSelection(binding!!.etMinDistance.text.length) // 将光标移至文本末尾
-                }
-            }
-        }
-
-        binding!!.sbEnableSmsCommand.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked) {
-                XXPermissions.with(this)
-                    // 系统设置
-                    .permission(PermissionLists.getWriteSettingsPermission())
-                    // 接收短信
-                    .permission(PermissionLists.getReceiveSmsPermission())
-                    // 发送短信
-                    .permission(PermissionLists.getSendSmsPermission())
-                    // 读取短信
-                    .permission(PermissionLists.getReadSmsPermission())
-                    .request(object : OnPermissionCallback {
-                        override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                            val allGranted = deniedList.isEmpty()
-                            if (!allGranted) {
-                                // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                                val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
-                                if (doNotAskAgain) {
-                                    XToastUtils.info(R.string.toast_denied_never)
-                                    // 如果是被永久拒绝就跳转到应用权限系统设置页面
-                                    XXPermissions.startPermissionActivity(requireContext(), deniedList)
-                                }
-                                // 处理权限请求失败的逻辑
-                                XToastUtils.info(R.string.toast_denied)
-                                binding!!.sbEnableSmsCommand.isChecked = false
-                                return
-                            }
-                            // 处理权限请求成功的逻辑
-                            XToastUtils.info(R.string.toast_granted_all)
-                        }
-                    })
-            }
-        }
-
     }
 
-    @SingleClick
-    override fun onClick(v: View) {
+    @Composable
+    private fun switchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CupertinoSwitch(
+                checked = checked,
+                onCheckedChange = onChange,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            CupertinoText(text = label, style = CupertinoTheme.typography.body)
+        }
+    }
+
+    @Composable
+    private fun switchRowCompact(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CupertinoSwitch(
+                checked = checked,
+                onCheckedChange = onChange,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            CupertinoText(text = label, style = CupertinoTheme.typography.caption1)
+        }
+    }
+
+    @Composable
+    private fun accuracyRow(label: String, value: Int, selected: Boolean, onChange: (Int) -> Unit) {
+        CupertinoButton(
+            onClick = { onChange(value) },
+            size = CupertinoButtonSize.Small,
+            colors = if (selected)
+                io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+            else
+                io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+        ) {
+            CupertinoText(text = label)
+        }
+    }
+
+    @Composable
+    private fun powerRow(label: String, value: Int, selected: Boolean, onChange: (Int) -> Unit) {
+        CupertinoButton(
+            onClick = { onChange(value) },
+            size = CupertinoButtonSize.Small,
+            colors = if (selected)
+                io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+            else
+                io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+        ) {
+            CupertinoText(text = label)
+        }
+    }
+
+    @Composable
+    private fun numberInputRow(label: String, value: String, onChange: (String) -> Unit) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            CupertinoText(text = label, style = CupertinoTheme.typography.body)
+            Spacer(modifier = Modifier.height(8.dp))
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+        }
+    }
+
+    @Composable
+    private fun textInputRow(label: String, value: String, onChange: (String) -> Unit, hint: String) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            CupertinoText(text = label, style = CupertinoTheme.typography.body)
+            Spacer(modifier = Modifier.height(8.dp))
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            CupertinoText(
+                text = hint,
+                style = CupertinoTheme.typography.caption1,
+                color = CupertinoTheme.colorScheme.secondaryLabel,
+            )
+        }
+    }
+
+    private fun testSettings() {
         try {
-            when (v.id) {
-                R.id.btn_test -> {
-                    mCountDownHelper?.start()
-                    try {
-                        val settingVo = checkSetting()
-                        Log.d(TAG, settingVo.toString())
-                        val taskAction = TaskSetting(TASK_ACTION_SETTINGS, getString(R.string.task_settings), settingVo.description, Gson().toJson(settingVo), requestCode)
-                        val taskActionsJson = Gson().toJson(arrayListOf(taskAction))
-                        val msgInfo = MsgInfo("task", getString(R.string.task_settings), settingVo.description, Date(), getString(R.string.task_settings))
-                        val actionData = Data.Builder().putLong(TaskWorker.TASK_ID, 0).putString(TaskWorker.TASK_ACTIONS, taskActionsJson).putString(TaskWorker.MSG_INFO, Gson().toJson(msgInfo)).build()
-                        val actionRequest = OneTimeWorkRequestBuilder<ActionWorker>().setInputData(actionData).build()
-                        WorkManager.getInstance().enqueue(actionRequest)
-                    } catch (e: Exception) {
-                        mCountDownHelper?.finish()
-                        e.printStackTrace()
-                        Log.e(TAG, "onClick error: ${e.message}")
-                        XToastUtils.error(e.message.toString(), 30000)
-                    }
-                    return
-                }
+            val settingVo = checkSetting()
+            val taskAction = TaskSetting(TASK_ACTION_SETTINGS, getString(R.string.task_settings), settingVo.description, Gson().toJson(settingVo), 0)
+            val taskActionsJson = Gson().toJson(arrayListOf(taskAction))
+            val msgInfo = MsgInfo("task", getString(R.string.task_settings), settingVo.description, Date(), getString(R.string.task_settings))
+            val actionData = Data.Builder()
+                .putLong(TaskWorker.TASK_ID, 0)
+                .putString(TaskWorker.TASK_ACTIONS, taskActionsJson)
+                .putString(TaskWorker.MSG_INFO, Gson().toJson(msgInfo))
+                .build()
+            val actionRequest = OneTimeWorkRequestBuilder<androidx.work.Worker>()
+                .setInputData(actionData)
+                .build()
+            WorkManager.getInstance(requireContext()).enqueue(actionRequest)
+            XToastUtils.success(getString(R.string.test))
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Log.e(TAG, "testSettings error: ${e.message}")
+            XToastUtils.error(e.message.toString(), 30000)
+        }
+    }
 
-                R.id.btn_del -> {
-                    popToBack()
-                    return
-                }
-
-                R.id.btn_save -> {
-                    val settingVo = checkSetting()
-                    val intent = Intent()
-                    intent.putExtra(KEY_BACK_DESCRIPTION_ACTION, settingVo.description)
-                    intent.putExtra(KEY_BACK_DATA_ACTION, Gson().toJson(settingVo))
-                    setFragmentResult(TASK_ACTION_SETTINGS, intent)
-                    popToBack()
-                    return
-                }
-            }
+    private fun saveSettings() {
+        try {
+            val settingVo = checkSetting()
+            val intent = Intent()
+            intent.putExtra(KEY_BACK_DESCRIPTION_ACTION, settingVo.description)
+            intent.putExtra(KEY_BACK_DATA_ACTION, Gson().toJson(settingVo))
+            setFragmentResult(TASK_ACTION_SETTINGS, intent)
+            popToBack()
         } catch (e: Exception) {
             XToastUtils.error(e.message.toString(), 30000)
-            e.printStackTrace()
-            Log.e(TAG, "onClick error: ${e.message}")
         }
     }
 
-    //初始化APP下拉列表
-    private fun initAppSpinner() {
-
-        //未开启异步获取已安装App信息开关时，不显示已安装APP下拉框
-        if (!SettingUtils.enableLoadAppList) return
-
-        if (App.UserAppList.isEmpty() && App.SystemAppList.isEmpty()) {
-            //XToastUtils.info(getString(R.string.loading_app_list))
-            val request = OneTimeWorkRequestBuilder<LoadAppListWorker>().build()
-            WorkManager.getInstance(XUtil.getContext()).enqueue(request)
-            return
-        }
-
-        appListSpinnerList.clear()
-        if (SettingUtils.enableLoadUserAppList) {
-            for (appInfo in App.UserAppList) {
-                if (TextUtils.isEmpty(appInfo.packageName)) continue
-                appListSpinnerList.add(AppListAdapterItem(appInfo.name, appInfo.icon, appInfo.packageName))
-            }
-        }
-        if (SettingUtils.enableLoadSystemAppList) {
-            for (appInfo in App.SystemAppList) {
-                if (TextUtils.isEmpty(appInfo.packageName)) continue
-                appListSpinnerList.add(AppListAdapterItem(appInfo.name, appInfo.icon, appInfo.packageName))
-            }
-        }
-
-        //列表为空也不显示下拉框
-        if (appListSpinnerList.isEmpty()) return
-
-        appListSpinnerAdapter = AppListSpinnerAdapter(appListSpinnerList).setIsFilterKey(true).setFilterColor("#EF5362").setBackgroundSelector(R.drawable.selector_custom_spinner_bg)
-        binding!!.spApp.setAdapter(appListSpinnerAdapter)
-        binding!!.spApp.setOnItemClickListener { _: AdapterView<*>, _: View, position: Int, _: Long ->
-            try {
-                val appInfo = appListSpinnerAdapter.getItemSource(position) as AppListAdapterItem
-                CommonUtils.insertOrReplaceText2Cursor(binding!!.etAppList, appInfo.packageName.toString() + "\n")
-            } catch (e: Exception) {
-                XToastUtils.error(e.message.toString())
-            }
-        }
-        binding!!.layoutSpApp.visibility = View.VISIBLE
-
-    }
-
-    //检查设置
-    @SuppressLint("SetTextI18n")
     private fun checkSetting(): SettingsSetting {
-        val enableList = mutableListOf<String>()
-        val disableList = mutableListOf<String>()
+        val description = StringBuilder("设置")
+        if (uiState.enableSms) description.append(", 短信")
+        if (uiState.enablePhone) description.append(", 电话")
+        if (uiState.enableLocation) description.append(", 定位")
+        if (uiState.enableAppNotify) description.append(", 应用通知")
 
-        val enableSms = binding!!.sbEnableSms.isChecked
-        if (enableSms) enableList.add(getString(R.string.forward_sms)) else disableList.add(getString(R.string.forward_sms))
+        return SettingsSetting(
+            description = description.toString(),
+            enableSms = uiState.enableSms,
+            enablePhone = uiState.enablePhone,
+            enableCallType1 = uiState.enableCallType1,
+            enableCallType2 = uiState.enableCallType2,
+            enableCallType3 = uiState.enableCallType3,
+            enableCallType4 = uiState.enableCallType4,
+            enableCallType5 = uiState.enableCallType5,
+            enableCallType6 = uiState.enableCallType6,
+            enableAppNotify = uiState.enableAppNotify,
+            enableCancelAppNotify = uiState.enableCancelAppNotify,
+            enableNotUserPresent = uiState.enableNotUserPresent,
+            enableLocation = uiState.enableLocation,
+            locationAccuracy = uiState.locationAccuracy,
+            locationPowerRequirement = uiState.locationPowerRequirement,
+            locationMinInterval = uiState.locationMinInterval.toLong(),
+            locationMinDistance = uiState.locationMinDistance.toInt(),
+            enableSmsCommand = uiState.enableSmsCommand,
+            smsCommandSafePhone = uiState.smsCommandSafePhone,
+            enableLoadAppList = uiState.enableLoadAppList,
+            enableLoadUserAppList = uiState.enableLoadUserAppList,
+            enableLoadSystemAppList = uiState.enableLoadSystemAppList,
+            cancelExtraAppNotify = uiState.cancelExtraAppNotify,
+            duplicateMessagesLimits = uiState.duplicateMessagesLimits.toInt(),
+        )
+    }
 
-        val enablePhone = binding!!.sbEnablePhone.isChecked
-        if (enablePhone) enableList.add(getString(R.string.forward_calls)) else disableList.add(getString(R.string.forward_calls))
-        val enableCallType1 = binding!!.scbCallType1.isChecked
-        val enableCallType2 = binding!!.scbCallType2.isChecked
-        val enableCallType3 = binding!!.scbCallType3.isChecked
-        val enableCallType4 = binding!!.scbCallType4.isChecked
-        val enableCallType5 = binding!!.scbCallType5.isChecked
-        val enableCallType6 = binding!!.scbCallType6.isChecked
-        if (enablePhone && !enableCallType1 && !enableCallType2 && !enableCallType3 && !enableCallType4 && !enableCallType5 && !enableCallType6) {
-            throw Exception(getString(R.string.enable_phone_fw_tips))
-        }
-
-        val enableAppNotify = binding!!.sbEnableAppNotify.isChecked
-        if (enableAppNotify) enableList.add(getString(R.string.forward_app_notify)) else disableList.add(getString(R.string.forward_app_notify))
-        val enableCancelAppNotify = binding!!.scbCancelAppNotify.isChecked
-        val enableNotUserPresent = binding!!.scbNotUserPresent.isChecked
-
-        val enableLocation = binding!!.sbEnableLocation.isChecked
-        if (enableLocation) enableList.add(getString(R.string.enable_location)) else disableList.add(getString(R.string.enable_location))
-        val locationAccuracy = when (binding!!.rgAccuracy.checkedRadioButtonId) {
-            R.id.rb_accuracy_fine -> Criteria.ACCURACY_FINE
-            R.id.rb_accuracy_coarse -> Criteria.ACCURACY_COARSE
-            R.id.rb_accuracy_no_requirement -> Criteria.NO_REQUIREMENT
-            else -> Criteria.ACCURACY_FINE
-        }
-        val locationPowerRequirement = when (binding!!.rgPowerRequirement.checkedRadioButtonId) {
-            R.id.rb_power_requirement_high -> Criteria.POWER_HIGH
-            R.id.rb_power_requirement_medium -> Criteria.POWER_MEDIUM
-            R.id.rb_power_requirement_low -> Criteria.POWER_LOW
-            R.id.rb_power_requirement_no_requirement -> Criteria.NO_REQUIREMENT
-            else -> Criteria.POWER_LOW
-        }
-        val locationMinInterval = (binding!!.etMinInterval.text.toString().toLongOrNull() ?: 1) * 1000
-        val locationMinDistance = binding!!.etMinDistance.text.toString().toIntOrNull() ?: 0
-
-        val enableSmsCommand = binding!!.sbEnableSmsCommand.isChecked
-        if (enableSmsCommand) enableList.add(getString(R.string.sms_command)) else disableList.add(getString(R.string.sms_command))
-        val smsCommandSafePhone = binding!!.etSafePhone.text.toString()
-
-        val enableLoadAppList = binding!!.sbEnableLoadAppList.isChecked
-        if (enableLoadAppList) enableList.add(getString(R.string.load_app_list)) else disableList.add(getString(R.string.load_app_list))
-        val enableLoadUserAppList = binding!!.scbLoadUserApp.isChecked
-        val enableLoadSystemAppList = binding!!.scbLoadSystemApp.isChecked
-
-        val cancelExtraAppNotify = binding!!.etAppList.text.toString()
-        if (cancelExtraAppNotify.isNotEmpty()) enableList.add(getString(R.string.extra_app)) else disableList.add(getString(R.string.extra_app))
-
-        val duplicateMessagesLimits = binding!!.xsbDuplicateMessagesLimits.selectedNumber
-        if (duplicateMessagesLimits > 0) enableList.add(getString(R.string.filtering_duplicate_messages)) else disableList.add(getString(R.string.filtering_duplicate_messages))
-
-        val description = StringBuilder()
-        if (enableList.isNotEmpty()) {
-            description.append(" ").append(getString(R.string.enable_function)).append(": ").append(enableList.joinToString(","))
-        }
-        if (disableList.isNotEmpty()) {
-            description.append(" ").append(getString(R.string.disable_function)).append(": ").append(disableList.joinToString(","))
-        }
-
-        return SettingsSetting(description.toString().trim(), enableSms, enablePhone, enableCallType1, enableCallType2, enableCallType3, enableCallType4, enableCallType5, enableCallType6, enableAppNotify, enableCancelAppNotify, enableNotUserPresent, enableLocation, locationAccuracy, locationPowerRequirement, locationMinInterval, locationMinDistance, enableSmsCommand, smsCommandSafePhone, enableLoadAppList, enableLoadUserAppList, enableLoadSystemAppList, cancelExtraAppNotify, duplicateMessagesLimits)
+    private class SettingsUiState {
+        var enableSms by mutableStateOf(false)
+        var enablePhone by mutableStateOf(false)
+        var enableCallType1 by mutableStateOf(false)
+        var enableCallType2 by mutableStateOf(false)
+        var enableCallType3 by mutableStateOf(false)
+        var enableCallType4 by mutableStateOf(false)
+        var enableCallType5 by mutableStateOf(false)
+        var enableCallType6 by mutableStateOf(false)
+        var enableAppNotify by mutableStateOf(false)
+        var enableCancelAppNotify by mutableStateOf(false)
+        var enableNotUserPresent by mutableStateOf(false)
+        var enableLocation by mutableStateOf(false)
+        var locationAccuracy by mutableStateOf(1)
+        var locationPowerRequirement by mutableStateOf(3)
+        var locationMinInterval by mutableStateOf(10000L)
+        var locationMinDistance by mutableStateOf(0)
+        var enableSmsCommand by mutableStateOf(false)
+        var smsCommandSafePhone by mutableStateOf("")
+        var enableLoadAppList by mutableStateOf(false)
+        var enableLoadUserAppList by mutableStateOf(false)
+        var enableLoadSystemAppList by mutableStateOf(false)
+        var cancelExtraAppNotify by mutableStateOf("")
+        var duplicateMessagesLimits by mutableStateOf(5)
     }
 }
