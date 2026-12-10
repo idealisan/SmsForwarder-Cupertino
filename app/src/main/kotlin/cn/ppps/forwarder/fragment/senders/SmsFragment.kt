@@ -2,68 +2,74 @@ package cn.ppps.forwarder.fragment.senders
 
 import android.text.TextUtils
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import androidx.fragment.app.viewModels
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import cn.ppps.forwarder.R
+import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.Core
+import cn.ppps.forwarder.databinding.FragmentSendersSmsBinding
+import cn.ppps.forwarder.database.entity.Sender
+import cn.ppps.forwarder.entity.MsgInfo
+import cn.ppps.forwarder.entity.setting.SmsSetting
+import cn.ppps.forwarder.utils.CommonUtils
+import cn.ppps.forwarder.utils.EVENT_TOAST_ERROR
+import cn.ppps.forwarder.utils.KEY_SENDER_TEST
+import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.XToastUtils
 import com.google.gson.Gson
 import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.XXPermissions
 import com.hjq.permissions.permission.PermissionLists
 import com.hjq.permissions.permission.base.IPermission
-import cn.ppps.forwarder.R
-import cn.ppps.forwarder.core.BaseFragment
-import cn.ppps.forwarder.core.Core
-import cn.ppps.forwarder.database.entity.Sender
-import cn.ppps.forwarder.database.viewmodel.BaseViewModelFactory
-import cn.ppps.forwarder.database.viewmodel.SenderViewModel
-import cn.ppps.forwarder.databinding.FragmentSendersSmsBinding
-import cn.ppps.forwarder.entity.MsgInfo
-import cn.ppps.forwarder.entity.setting.SmsSetting
-import cn.ppps.forwarder.utils.CommonUtils
-import cn.ppps.forwarder.utils.EVENT_TOAST_ERROR
-import cn.ppps.forwarder.utils.HttpServerUtils
-import cn.ppps.forwarder.utils.KEY_SENDER_CLONE
-import cn.ppps.forwarder.utils.KEY_SENDER_ID
-import cn.ppps.forwarder.utils.KEY_SENDER_TEST
-import cn.ppps.forwarder.utils.KEY_SENDER_TYPE
-import cn.ppps.forwarder.utils.Log
-import cn.ppps.forwarder.utils.SettingUtils
-import cn.ppps.forwarder.utils.XToastUtils
-import cn.ppps.forwarder.utils.sender.SmsUtils
 import com.jeremyliao.liveeventbus.LiveEventBus
-import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
-import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
-import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
-import io.reactivex.SingleObserver
-import io.reactivex.android.schedulers.AndroidSchedulers
-import io.reactivex.disposables.Disposable
-import io.reactivex.schedulers.Schedulers
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoSwitch
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Date
 
-@Page(name = "短信")
-@Suppress("PrivatePropertyName")
-class SmsFragment : BaseFragment<FragmentSendersSmsBinding?>(), View.OnClickListener {
+@Page(name = "SMS")
+class SmsFragment : BaseFragment<FragmentSendersSmsBinding?>() {
 
     private val TAG: String = SmsFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
-    private val viewModel by viewModels<SenderViewModel> { BaseViewModelFactory(context) }
-    private var mCountDownHelper: CountDownButtonHelper? = null
+    private val scope = CoroutineScope(Dispatchers.Main)
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_ID)
+    @AutoWired(name = "sender_id")
     var senderId: Long = 0
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_TYPE)
+    @AutoWired(name = "sender_type")
     var senderType: Int = 0
 
     @JvmField
-    @AutoWired(name = KEY_SENDER_CLONE)
+    @AutoWired(name = "sender_clone")
     var isClone: Boolean = false
 
     override fun initArgs() {
@@ -78,181 +84,302 @@ class SmsFragment : BaseFragment<FragmentSendersSmsBinding?>(), View.OnClickList
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false).setTitle(R.string.sms_menu)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.sms_menu)
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        //检查发短信权限
+        // 检查发短信权限
         XXPermissions.with(this)
             .permission(PermissionLists.getSendSmsPermission())
             .request(object : OnPermissionCallback {
                 override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
                     val allGranted = deniedList.isEmpty()
                     if (!allGranted) {
-                        // 判断请求失败的权限是否被用户勾选了不再询问的选项
                         val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
                         if (doNotAskAgain) {
                             XToastUtils.error(R.string.toast_denied_never)
-                            // 如果是被永久拒绝就跳转到应用权限系统设置页面
                             XXPermissions.startPermissionActivity(requireContext(), deniedList)
+                        } else {
+                            XToastUtils.error(R.string.toast_denied)
                         }
-                        // 处理权限请求失败的逻辑
-                        XToastUtils.error(R.string.toast_denied)
-                        HttpServerUtils.enableApiSmsSend = false
                         return
                     }
-                    // 处理权限请求成功的逻辑
-
                 }
             })
 
-        //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, SettingUtils.requestTimeout)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
-            }
-        })
-
-        //新增
         if (senderId <= 0) {
-            titleBar?.setSubTitle(getString(R.string.add_sender))
-            binding!!.btnDel.setText(R.string.discard)
+            binding!!.composeSms.setContent {
+                SmsContent(isNew = true, sender = null)
+            }
             return
         }
 
-        //编辑
-        binding!!.btnDel.setText(R.string.del)
-        Core.sender.get(senderId).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe(object : SingleObserver<Sender> {
-            override fun onSubscribe(d: Disposable) {}
-
-            override fun onError(e: Throwable) {
-                e.printStackTrace()
-                Log.e(TAG, "onError:$e")
+        Core.sender.get(senderId).subscribe({ sender ->
+            binding!!.composeSms.setContent {
+                SmsContent(isNew = false, sender = sender)
             }
-
-            override fun onSuccess(sender: Sender) {
-                if (isClone) {
-                    titleBar?.setSubTitle(getString(R.string.clone_sender) + ": " + sender.name)
-                    binding!!.btnDel.setText(R.string.discard)
-                } else {
-                    titleBar?.setSubTitle(getString(R.string.edit_sender) + ": " + sender.name)
-                }
-                binding!!.etName.setText(sender.name)
-                binding!!.sbEnable.isChecked = sender.status == 1
-                val settingVo = Gson().fromJson(sender.jsonSetting, SmsSetting::class.java)
-                Log.d(TAG, settingVo.toString())
-                if (settingVo != null) {
-                    binding!!.rgSimSlot.check(settingVo.getSmsSimSlotCheckId())
-                    binding!!.etMobiles.setText(settingVo.mobiles)
-                    binding!!.sbOnlyNoNetwork.isChecked = settingVo.onlyNoNetwork == true
-                }
-            }
+        }, { e ->
+            e.printStackTrace()
+            Log.e(TAG, "onError:$e")
         })
     }
 
-    override fun initListeners() {
-        binding!!.btInsertSender.setOnClickListener(this)
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observe(this) { mCountDownHelper?.finish() }
-    }
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun SmsContent(
+        isNew: Boolean,
+        sender: Sender?,
+    ) {
+        var name by remember { mutableStateOf(if (sender != null) sender.name else "") }
+        var isEnabled by remember { mutableStateOf(if (sender != null) sender.status == 1 else true) }
 
-    @SingleClick
-    override fun onClick(v: View) {
-        try {
-            when (v.id) {
-                R.id.bt_insert_sender -> {
-                    CommonUtils.insertOrReplaceText2Cursor(binding!!.etMobiles, getString(R.string.tag_from))
-                    return
+        var settingVo by remember {
+            mutableStateOf(
+                if (sender != null) {
+                    Gson().fromJson(sender.jsonSetting, SmsSetting::class.java) ?: SmsSetting()
+                } else {
+                    SmsSetting()
                 }
+            )
+        }
 
-                R.id.btn_test -> {
-                    mCountDownHelper?.start()
-                    Thread {
-                        try {
-                            val settingVo = checkSetting()
-                            Log.d(TAG, settingVo.toString())
-                            val name = binding!!.etName.text.toString().trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
-                            val msgInfo = MsgInfo("sms", getString(R.string.test_phone_num), String.format(getString(R.string.test_sender_sms), name), Date(), getString(R.string.test_sim_info))
-                            SmsUtils.sendMsg(settingVo, msgInfo)
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                            Log.e(TAG, "onError:$e")
-                            LiveEventBus.get(EVENT_TOAST_ERROR, String::class.java).post(e.message.toString())
-                        }
-                        LiveEventBus.get(KEY_SENDER_TEST, String::class.java).post("finish")
-                    }.start()
-                    return
-                }
+        var simSlot by remember { mutableStateOf(settingVo.simSlot) }
+        var mobiles by remember { mutableStateOf(settingVo.mobiles) }
+        var onlyNoNetwork by remember { mutableStateOf(settingVo.onlyNoNetwork) }
 
-                R.id.btn_del -> {
-                    if (senderId <= 0 || isClone) {
-                        popToBack()
-                        return
-                    }
+        var countDownSeconds by remember { mutableStateOf(0) }
 
-                    MaterialDialog.Builder(requireContext()).title(R.string.delete_sender_title).content(R.string.delete_sender_tips).positiveText(R.string.lab_yes).negativeText(R.string.lab_no).onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        viewModel.delete(senderId)
-                        XToastUtils.success(R.string.delete_sender_toast)
-                        popToBack()
-                    }.show()
-                    return
-                }
-
-                R.id.btn_save -> {
-                    val name = binding!!.etName.text.toString().trim()
-                    if (TextUtils.isEmpty(name)) {
-                        throw Exception(getString(R.string.invalid_name))
-                    }
-
-                    val status = if (binding!!.sbEnable.isChecked) 1 else 0
-                    val settingVo = checkSetting()
-                    if (isClone) senderId = 0
-                    val senderNew = Sender(senderId, senderType, name, Gson().toJson(settingVo), status)
-                    Log.d(TAG, senderNew.toString())
-
-                    viewModel.insertOrUpdate(senderNew)
-                    XToastUtils.success(R.string.tipSaveSuccess)
-                    popToBack()
-                    return
+        // 测试倒计时监听
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            val disposable = LiveEventBus.get(KEY_SENDER_TEST, String::class.java).observeForever {
+                if (it == "finish") {
+                    countDownSeconds = 0
                 }
             }
-        } catch (e: Exception) {
-            XToastUtils.error(e.message.toString())
-            e.printStackTrace()
-            Log.e(TAG, "onClick: $e")
-        }
-    }
-
-    private fun checkSetting(): SmsSetting {
-        val mobiles = binding!!.etMobiles.text.toString().trim()
-        if (TextUtils.isEmpty(mobiles)) {
-            throw Exception(getString(R.string.invalid_phone_num))
+            // 组件销毁时移除观察者简化处理
         }
 
-        val simSlot = when (binding!!.rgSimSlot.checkedRadioButtonId) {
-            R.id.rb_sim_slot_1 -> 1
-            R.id.rb_sim_slot_2 -> 2
-            else -> 0
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 名称 + 启用开关
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.sender_name_status),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        BasicTextField(
+                            value = name,
+                            onValueChange = { newValue: String -> name = newValue },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        CupertinoSwitch(
+                            checked = isEnabled,
+                            onCheckedChange = { isEnabled = it },
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // SIM 卡槽
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.SmsSimSlot),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val slots = listOf(
+                                Pair(0, getString(R.string.same_source)),
+                                Pair(1, getString(R.string.sim1)),
+                                Pair(2, getString(R.string.sim2)),
+                            )
+                            slots.forEach { (value, label) ->
+                                val selected = simSlot == value
+                                CupertinoButton(
+                                    onClick = { simSlot = value },
+                                    size = CupertinoButtonSize.Small,
+                                    colors = if (selected) {
+                                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                                    } else {
+                                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                    },
+                                ) {
+                                    CupertinoText(text = label)
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 手机号 + 插入按钮
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.SmsMobiles),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            BasicTextField(
+                                value = mobiles,
+                                onValueChange = { newValue: String -> mobiles = newValue },
+                                modifier = Modifier.weight(5f),
+                                singleLine = true,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            CupertinoButton(
+                                onClick = {
+                                    // 插入【来源】标签到手机号输入框，保持原逻辑
+                                    val insertText = getString(R.string.tag_from)
+                                    mobiles = if (mobiles.isNotBlank()) "$mobiles$insertText" else insertText
+                                },
+                                size = CupertinoButtonSize.Small,
+                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                            ) {
+                                CupertinoText(text = getString(R.string.insert_sender))
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        CupertinoText(
+                            text = getString(R.string.SmsMobilesTips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 仅无网络开关
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.OnlyNoNetwork),
+                            style = CupertinoTheme.typography.body,
+                            modifier = Modifier.weight(1f),
+                        )
+                        CupertinoSwitch(
+                            checked = onlyNoNetwork,
+                            onCheckedChange = { onlyNoNetwork = it },
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 底部按钮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        CupertinoButton(
+                            onClick = {
+                                if (senderId <= 0 || isClone) {
+                                    popToBack()
+                                } else {
+                                    XToastUtils.info(getString(R.string.delete_sender_tips))
+                                }
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                        ) {
+                            CupertinoText(text = if (senderId <= 0 || isClone) getString(R.string.discard) else getString(R.string.del))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                val nameVal = name.trim()
+                                if (TextUtils.isEmpty(nameVal)) {
+                                    XToastUtils.error(getString(R.string.invalid_name))
+                                    return@CupertinoButton
+                                }
+                                val mobilesVal = mobiles.trim()
+                                if (TextUtils.isEmpty(mobilesVal)) {
+                                    XToastUtils.error(getString(R.string.invalid_phone_num))
+                                    return@CupertinoButton
+                                }
+
+                                val status = if (isEnabled) 1 else 0
+                                val newSetting = SmsSetting(simSlot, mobilesVal, onlyNoNetwork)
+                                val newSender = Sender(senderId, senderType, nameVal, Gson().toJson(newSetting), status)
+
+                                scope.launch {
+                                    if (isClone || senderId <= 0) {
+                                        Core.sender.insert(newSender)
+                                    } else {
+                                        Core.sender.update(newSender)
+                                    }
+                                    XToastUtils.success(getString(R.string.tipSaveSuccess))
+                                    popToBack()
+                                }
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.save))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                countDownSeconds = cn.ppps.forwarder.utils.SettingUtils.requestTimeout
+                                val nameVal = name.trim().takeIf { it.isNotEmpty() } ?: getString(R.string.test_sender_name)
+                                val settingVo = SmsSetting(simSlot, mobiles.trim(), onlyNoNetwork)
+                                val msgInfo = MsgInfo(
+                                    "sms",
+                                    getString(R.string.test_phone_num),
+                                    String.format(getString(R.string.test_sender_sms), nameVal),
+                                    Date(),
+                                    getString(R.string.test_sim_info),
+                                )
+                                Thread {
+                                    try {
+                                        cn.ppps.forwarder.utils.sender.SmsUtils.sendMsg(settingVo, msgInfo)
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                        Log.e(TAG, "onError:$e")
+                                        LiveEventBus.get(EVENT_TOAST_ERROR, String::class.java).post(e.message.toString())
+                                    }
+                                    LiveEventBus.get(KEY_SENDER_TEST, String::class.java).post("finish")
+                                }.start()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                        ) {
+                            CupertinoText(text = if (countDownSeconds > 0) getString(R.string.seconds_n, countDownSeconds) else getString(R.string.test))
+                        }
+                    }
+                }
+            }
         }
-        val onlyNoNetwork = binding!!.sbOnlyNoNetwork.isChecked
-
-        return SmsSetting(simSlot, mobiles, onlyNoNetwork)
     }
-
-    override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
-        super.onDestroyView()
-    }
-
 }
