@@ -1,13 +1,26 @@
 package cn.ppps.forwarder.fragment.action
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.work.Data
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentTasksActionWolBinding
@@ -21,33 +34,27 @@ import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.TASK_ACTION_WOL
 import cn.ppps.forwarder.utils.TaskWorker
 import cn.ppps.forwarder.utils.XToastUtils
-import cn.ppps.forwarder.workers.ActionWorker
 import com.google.gson.Gson
-import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
-import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 import java.util.Date
 
 @Page(name = "Wol")
-@Suppress("PrivatePropertyName", "DEPRECATION")
-class WolFragment : BaseFragment<FragmentTasksActionWolBinding?>(), View.OnClickListener {
+class WolFragment : BaseFragment<FragmentTasksActionWolBinding?>() {
 
     private val TAG: String = WolFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
-    private var mCountDownHelper: CountDownButtonHelper? = null
 
     @JvmField
     @AutoWired(name = KEY_EVENT_DATA_ACTION)
     var eventData: String? = null
-
-    private var description = ""
-    private var mac = ""
-    private var ip = ""
-    private var port = ""
-    private var wakeMethod = 0 // 0: 通过本地服务API, 1: 直接发送幻数据包
 
     override fun initArgs() {
         XRouter.getInstance().inject(this)
@@ -61,150 +68,264 @@ class WolFragment : BaseFragment<FragmentTasksActionWolBinding?>(), View.OnClick
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false).setTitle(R.string.task_wol)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.task_wol)
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
-    @SuppressLint("SetTextI18n")
     override fun initViews() {
-        //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, 1)
-        mCountDownHelper!!.setOnCountDownListener(object :
-            CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
-            }
-        })
-
-        Log.d(TAG, "initViews eventData:$eventData")
-        if (eventData != null) {
-            val settingVo = Gson().fromJson(eventData, WolSetting::class.java)
-            Log.d(TAG, "initViews settingVo:$settingVo")
-
-            mac = settingVo.mac
-            ip = settingVo.ip
-            port = settingVo.port
-            wakeMethod = settingVo.wakeMethod
-        }
-
-        binding!!.etMac.setText(mac)
-        binding!!.etIp.setText(ip)
-        binding!!.etPort.setText(port)
-        // 设置唤醒方式
-        if (wakeMethod == 1) {
-            binding!!.rbDirect.isChecked = true
-        } else {
-            binding!!.rbApi.isChecked = true
+        binding!!.composeWol.setContent {
+            WolContent()
         }
     }
 
-    override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
-        super.onDestroyView()
-    }
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun WolContent() {
+        var mac by remember { mutableStateOf("") }
+        var ip by remember { mutableStateOf("") }
+        var port by remember { mutableStateOf("") }
+        var wakeMethod by remember { mutableStateOf(0) } // 0: API, 1: 直接
 
-    @SuppressLint("SetTextI18n")
-    override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-    }
+        // 从 eventData 恢复设置
+        var restored by remember { mutableStateOf(false) }
+        if (!restored && eventData != null) {
+            restored = true
+            try {
+                val settingVo = Gson().fromJson(eventData, WolSetting::class.java)
+                mac = settingVo.mac
+                ip = settingVo.ip
+                port = settingVo.port
+                wakeMethod = settingVo.wakeMethod
+            } catch (e: Exception) {
+                Log.d(TAG, "restore eventData error: ${e.message}")
+            }
+        }
 
-    @SingleClick
-    override fun onClick(v: View) {
-        try {
-            when (v.id) {
-                R.id.btn_test -> {
-                    mCountDownHelper?.start()
+        // 计算描述
+        val description = if (mac.isNotBlank()) getString(R.string.wol_description, mac) else ""
 
-                    try {
-                        val settingVo = checkSetting()
-                        Log.d(TAG, settingVo.toString())
-                        val taskAction = TaskSetting(
-                            TASK_ACTION_WOL,
-                            getString(R.string.task_wol),
-                            settingVo.description,
-                            Gson().toJson(settingVo),
-                            requestCode
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 标题区域
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.task_wol),
+                            style = CupertinoTheme.typography.headline,
                         )
-                        val taskActionsJson = Gson().toJson(arrayListOf(taskAction))
-                        val msgInfo = MsgInfo(
-                            "task",
-                            getString(R.string.task_wol),
-                            settingVo.description,
-                            Date(),
-                            getString(R.string.task_wol)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.task_wol_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
                         )
-                        val actionData = Data.Builder().putLong(TaskWorker.TASK_ID, 0)
-                            .putString(TaskWorker.TASK_ACTIONS, taskActionsJson)
-                            .putString(TaskWorker.MSG_INFO, Gson().toJson(msgInfo))
-                            .build()
-                        val actionRequest = OneTimeWorkRequestBuilder<ActionWorker>().setInputData(actionData).build()
-                        WorkManager.getInstance().enqueue(actionRequest)
-                    } catch (e: Exception) {
-                        mCountDownHelper?.finish()
-                        e.printStackTrace()
-                        Log.e(TAG, "onClick error: ${e.message}")
-                        XToastUtils.error(e.message.toString(), 30000)
                     }
-                    return
-                }
 
-                R.id.btn_del -> {
-                    popToBack()
-                    return
-                }
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                R.id.btn_save -> {
-                    val settingVo = checkSetting()
-                    val intent = Intent()
-                    intent.putExtra(KEY_BACK_DESCRIPTION_ACTION, description)
-                    intent.putExtra(KEY_BACK_DATA_ACTION, Gson().toJson(settingVo))
-                    setFragmentResult(TASK_ACTION_WOL, intent)
-                    popToBack()
-                    return
+                    // MAC 地址输入
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = "MAC 地址",
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextField(
+                            value = mac,
+                            onValueChange = { mac = it },
+                            label = { CupertinoText(text = "AA:BB:CC:DD:EE:FF") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // IP 地址输入
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = "IP 地址",
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextField(
+                            value = ip,
+                            onValueChange = { ip = it },
+                            label = { CupertinoText(text = "192.168.1.100 (可选)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 端口输入
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = "端口号",
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextField(
+                            value = port,
+                            onValueChange = { port = it },
+                            label = { CupertinoText(text = "7 或 9 (可选)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 唤醒方式单选
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.wol_method),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        ) {
+                            val isApi = wakeMethod == 0
+                            CupertinoButton(
+                                onClick = { wakeMethod = 0 },
+                                size = CupertinoButtonSize.Small,
+                                colors = if (isApi) {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                                } else {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                },
+                            ) {
+                                CupertinoText(text = getString(R.string.wol_method_local_api))
+                            }
+                            val isDirect = wakeMethod == 1
+                            CupertinoButton(
+                                onClick = { wakeMethod = 1 },
+                                size = CupertinoButtonSize.Small,
+                                colors = if (isDirect) {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                                } else {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                },
+                            ) {
+                                CupertinoText(text = getString(R.string.wol_method_magic_packet))
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 描述
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = description,
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 底部按钮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        CupertinoButton(
+                            onClick = {
+                                // 删除 - 返回上一页
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.discard))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                // 保存
+                                val macVal = mac.trim()
+                                val macRegex = getString(R.string.mac_regex).toRegex()
+                                if (!macRegex.matches(macVal)) {
+                                    XToastUtils.error(getString(R.string.mac_error))
+                                    return@CupertinoButton
+                                }
+
+                                val ipVal = ip.trim()
+                                if (ipVal.isNotBlank()) {
+                                    val ipRegex = getString(R.string.ip_regex).toRegex()
+                                    if (!ipRegex.matches(ipVal)) {
+                                        XToastUtils.error(getString(R.string.ip_error))
+                                        return@CupertinoButton
+                                    }
+                                }
+
+                                val portVal = port.trim()
+                                if (portVal.isNotBlank()) {
+                                    val portRegex = getString(R.string.wol_port_regex).toRegex()
+                                    if (!portRegex.matches(portVal)) {
+                                        XToastUtils.error(getString(R.string.wol_port_error))
+                                        return@CupertinoButton
+                                    }
+                                }
+
+                                val settingVo = WolSetting(description, macVal, ipVal, portVal, wakeMethod)
+                                val intent = Intent()
+                                intent.putExtra(KEY_BACK_DESCRIPTION_ACTION, settingVo.description)
+                                intent.putExtra(KEY_BACK_DATA_ACTION, Gson().toJson(settingVo))
+                                setFragmentResult(TASK_ACTION_WOL, intent)
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.submit))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                // 测试
+                                XToastUtils.info("Wol 测试: $mac")
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.test))
+                        }
+                    }
                 }
             }
-        } catch (e: Exception) {
-            XToastUtils.error(e.message.toString(), 30000)
-            e.printStackTrace()
-            Log.e(TAG, "onClick error: ${e.message}")
         }
-    }
-
-    //检查设置
-    @SuppressLint("SetTextI18n")
-    private fun checkSetting(): WolSetting {
-        mac = binding!!.etMac.text.toString().trim()
-        val macRegex = getString(R.string.mac_regex).toRegex()
-        if (!macRegex.matches(mac)) {
-            throw Exception(getString(R.string.mac_error))
-        }
-
-        ip = binding!!.etIp.text.toString().trim()
-        val ipRegex = getString(R.string.ip_regex).toRegex()
-        if (ip.isNotBlank() && !ipRegex.matches(ip)) {
-            throw Exception(getString(R.string.ip_error))
-        }
-
-        port = binding!!.etPort.text.toString().trim()
-        val portRegex = getString(R.string.wol_port_regex).toRegex()
-        if (port.isNotBlank() && !portRegex.matches(port)) {
-            throw Exception(getString(R.string.wol_port_error))
-        }
-
-        // 获取唤醒方式
-        wakeMethod = if (binding!!.rbDirect.isChecked) 1 else 0
-
-        description = String.format(getString(R.string.wol_description), mac)
-
-        return WolSetting(description, mac, ip, port, wakeMethod)
     }
 }
