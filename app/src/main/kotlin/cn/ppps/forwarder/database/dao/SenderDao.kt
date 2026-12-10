@@ -63,4 +63,7 @@ interface SenderDao {
     @Query("SELECT COUNT(id) FROM Sender WHERE status = 1")
     fun getOnCount(): Flow<Long>
 
+    @Query("SELECT * FROM Sender WHERE status = :status ORDER BY id DESC")
+    fun flowByStatus(status: Int): Flow<List<Sender>>
+
 }

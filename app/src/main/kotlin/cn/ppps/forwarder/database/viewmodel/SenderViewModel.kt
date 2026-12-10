@@ -1,33 +1,23 @@
 package cn.ppps.forwarder.database.viewmodel
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
-import androidx.paging.PagingData
-import androidx.paging.cachedIn
 import cn.ppps.forwarder.database.dao.SenderDao
 import cn.ppps.forwarder.database.entity.Sender
 import cn.ppps.forwarder.database.ext.ioThread
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 
 class SenderViewModel(private val dao: SenderDao) : ViewModel() {
-    private var status: Int = 1
+    private val _status = MutableStateFlow(1)
+    val status: Int get() = _status.value
 
     fun setStatus(status: Int): SenderViewModel {
-        this.status = status
+        _status.value = status
         return this
     }
 
-    val allSenders: Flow<PagingData<Sender>> = Pager(
-        config = PagingConfig(
-            pageSize = 10,
-            enablePlaceholders = false,
-            initialLoadSize = 10
-        )
-    ) {
-        dao.pagingSource(status)
-    }.flow.cachedIn(viewModelScope)
+    val senders: Flow<List<Sender>> = _status.flatMapLatest { s -> dao.flowByStatus(s) }
 
     fun insertOrUpdate(sender: Sender) = ioThread {
         if (sender.id > 0) dao.update(sender) else dao.insert(sender)
