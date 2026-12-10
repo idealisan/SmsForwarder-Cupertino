@@ -17,21 +17,4 @@ data class WebhookSetting(
     val proxyAuthenticator: Boolean = false,
     val proxyUsername: String = "",
     val proxyPassword: String = "",
-) : Serializable {
-    fun getMethodCheckId(): Int {
-        return when (method) {
-            "POST" -> R.id.rb_method_post
-            "PUT" -> R.id.rb_method_put
-            "PATCH" -> R.id.rb_method_patch
-            else -> R.id.rb_method_get
-        }
-    }
-
-    fun getProxyTypeCheckId(): Int {
-        return when (proxyType) {
-            Proxy.Type.HTTP -> R.id.rb_proxyHttp
-            Proxy.Type.SOCKS -> R.id.rb_proxySocks
-            else -> R.id.rb_proxyNone
-        }
-    }
-}
+) : Serializable
