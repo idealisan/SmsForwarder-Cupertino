@@ -22,6 +22,8 @@ class FrpcViewModel(private val dao: FrpcDao) : ViewModel() {
         )
     ) { dao.pagingSource() }.flow.cachedIn(viewModelScope)
 
+    val frpcs: Flow<List<Frpc>> = dao.flowAll()
+
     fun insert(name: String, config: String, autorun: Int) = ioThread {
         dao.insert(Frpc(uid = UUID.randomUUID().toString(), name = name, config = config, autorun = autorun))
     }

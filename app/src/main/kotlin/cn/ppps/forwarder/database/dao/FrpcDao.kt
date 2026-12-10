@@ -11,6 +11,7 @@ import androidx.room.Update
 import androidx.sqlite.db.SupportSQLiteQuery
 import cn.ppps.forwarder.database.entity.Frpc
 import io.reactivex.Single
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FrpcDao {
@@ -51,6 +52,9 @@ interface FrpcDao {
 
     @Query("SELECT * FROM Frpc ORDER BY time DESC")
     fun getAll(): Single<List<Frpc>>
+
+    @Query("SELECT * FROM Frpc ORDER BY time DESC")
+    fun flowAll(): Flow<List<Frpc>>
 
     @Transaction
     @RawQuery(observedEntities = [Frpc::class])
