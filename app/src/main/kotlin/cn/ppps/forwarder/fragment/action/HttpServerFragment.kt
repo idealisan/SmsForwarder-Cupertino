@@ -1,49 +1,53 @@
 package cn.ppps.forwarder.fragment.action
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CompoundButton
-import androidx.work.Data
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import com.google.gson.Gson
-import com.hjq.permissions.OnPermissionCallback
-import com.hjq.permissions.XXPermissions
-import com.hjq.permissions.permission.PermissionLists
-import com.hjq.permissions.permission.base.IPermission
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentTasksActionHttpServerBinding
-import cn.ppps.forwarder.entity.MsgInfo
-import cn.ppps.forwarder.entity.TaskSetting
 import cn.ppps.forwarder.entity.action.HttpServerSetting
 import cn.ppps.forwarder.utils.KEY_BACK_DATA_ACTION
 import cn.ppps.forwarder.utils.KEY_BACK_DESCRIPTION_ACTION
 import cn.ppps.forwarder.utils.KEY_EVENT_DATA_ACTION
 import cn.ppps.forwarder.utils.Log
-import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.TASK_ACTION_HTTPSERVER
-import cn.ppps.forwarder.utils.TaskWorker
 import cn.ppps.forwarder.utils.XToastUtils
-import cn.ppps.forwarder.workers.ActionWorker
-import com.xuexiang.xaop.annotation.SingleClick
+import com.google.gson.Gson
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.annotation.AutoWired
 import com.xuexiang.xrouter.launcher.XRouter
-import com.xuexiang.xui.utils.CountDownButtonHelper
 import com.xuexiang.xui.widget.actionbar.TitleBar
-import java.util.Date
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
+import io.github.robinpcrd.cupertino.CupertinoSurface
+import io.github.robinpcrd.cupertino.CupertinoSwitch
+import io.github.robinpcrd.cupertino.CupertinoText
+import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
+import io.github.robinpcrd.cupertino.theme.CupertinoTheme
 
 @Page(name = "HttpServer")
-@Suppress("PrivatePropertyName", "DEPRECATION")
-class HttpServerFragment : BaseFragment<FragmentTasksActionHttpServerBinding?>(), View.OnClickListener {
+class HttpServerFragment : BaseFragment<FragmentTasksActionHttpServerBinding?>() {
 
     private val TAG: String = HttpServerFragment::class.java.simpleName
-    private var titleBar: TitleBar? = null
-    private var mCountDownHelper: CountDownButtonHelper? = null
 
     @JvmField
     @AutoWired(name = KEY_EVENT_DATA_ACTION)
@@ -61,284 +65,277 @@ class HttpServerFragment : BaseFragment<FragmentTasksActionHttpServerBinding?>()
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false).setTitle(R.string.task_http_server)
+        val titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar.setTitle(R.string.task_http_server)
         return titleBar
     }
 
-    /**
-     * 初始化控件
-     */
     override fun initViews() {
-        //测试按钮增加倒计时，避免重复点击
-        mCountDownHelper = CountDownButtonHelper(binding!!.btnTest, 1)
-        mCountDownHelper!!.setOnCountDownListener(object : CountDownButtonHelper.OnCountDownListener {
-            override fun onCountDown(time: Int) {
-                binding!!.btnTest.text = String.format(getString(R.string.seconds_n), time)
-            }
-
-            override fun onFinished() {
-                binding!!.btnTest.text = getString(R.string.test)
-            }
-        })
-
-        Log.d(TAG, "initViews eventData:$eventData")
-        var settingVo = HttpServerSetting(getString(R.string.task_http_server_tips))
-        if (eventData != null) {
-            settingVo = Gson().fromJson(eventData, HttpServerSetting::class.java)
-            Log.d(TAG, "initViews settingVo:$settingVo")
-        }
-        binding!!.rgHttpServerState.check(if (settingVo.action == "start") R.id.rb_start_server else R.id.rb_stop_server)
-        binding!!.sbApiClone.isChecked = settingVo.enableApiClone
-        binding!!.sbApiQuerySms.isChecked = settingVo.enableApiSmsQuery
-        binding!!.sbApiSendSms.isChecked = settingVo.enableApiSmsSend
-        binding!!.sbApiQueryCall.isChecked = settingVo.enableApiCallQuery
-        binding!!.sbApiQueryContacts.isChecked = settingVo.enableApiContactQuery
-        binding!!.sbApiAddContacts.isChecked = settingVo.enableApiContactAdd
-        binding!!.sbApiWol.isChecked = settingVo.enableApiWol
-        binding!!.sbApiLocation.isChecked = settingVo.enableApiLocation
-        binding!!.sbApiQueryBattery.isChecked = settingVo.enableApiBatteryQuery
-    }
-
-    override fun onDestroyView() {
-        if (mCountDownHelper != null) mCountDownHelper!!.recycle()
-        super.onDestroyView()
-    }
-
-    @SuppressLint("SetTextI18n")
-    override fun initListeners() {
-        binding!!.btnTest.setOnClickListener(this)
-        binding!!.btnDel.setOnClickListener(this)
-        binding!!.btnSave.setOnClickListener(this)
-
-        binding!!.sbApiSendSms.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked) checkSendSmsPermission()
-        }
-
-        binding!!.sbApiQuerySms.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked) checkReadSmsPermission()
-        }
-
-        binding!!.sbApiQueryCall.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked) checkCallPermission()
-        }
-
-        binding!!.sbApiQueryContacts.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked) checkContactsPermission()
-        }
-
-        binding!!.sbApiAddContacts.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked) checkContactsPermission()
-        }
-
-        binding!!.sbApiLocation.setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-            if (isChecked && !SettingUtils.enableLocation) {
-                XToastUtils.error(getString(R.string.api_location_permission_tips))
-                binding!!.sbApiLocation.isChecked = false
-                return@setOnCheckedChangeListener
-            }
+        binding!!.composeHttpServer.setContent {
+            HttpServerContent()
         }
     }
 
-    @SingleClick
-    override fun onClick(v: View) {
-        try {
-            when (v.id) {
-                R.id.btn_test -> {
-                    mCountDownHelper?.start()
-                    try {
-                        val settingVo = checkSetting()
-                        Log.d(TAG, settingVo.toString())
-                        val taskAction = TaskSetting(TASK_ACTION_HTTPSERVER, getString(R.string.task_http_server), settingVo.description, Gson().toJson(settingVo), requestCode)
-                        val taskActionsJson = Gson().toJson(arrayListOf(taskAction))
-                        val msgInfo = MsgInfo("task", getString(R.string.task_http_server), settingVo.description, Date(), getString(R.string.task_http_server))
-                        val actionData = Data.Builder().putLong(TaskWorker.TASK_ID, 0).putString(TaskWorker.TASK_ACTIONS, taskActionsJson).putString(TaskWorker.MSG_INFO, Gson().toJson(msgInfo)).build()
-                        val actionRequest = OneTimeWorkRequestBuilder<ActionWorker>().setInputData(actionData).build()
-                        WorkManager.getInstance().enqueue(actionRequest)
-                    } catch (e: Exception) {
-                        mCountDownHelper?.finish()
-                        e.printStackTrace()
-                        Log.e(TAG, "onClick error: ${e.message}")
-                        XToastUtils.error(e.message.toString(), 30000)
-                    }
-                    return
-                }
+    @OptIn(ExperimentalCupertinoApi::class)
+    @Composable
+    private fun HttpServerContent() {
+        // action: "start" 或 "stop"
+        var isStartServer by remember { mutableStateOf(true) }
 
-                R.id.btn_del -> {
-                    popToBack()
-                    return
-                }
+        // API 功能开关
+        var enableApiClone by remember { mutableStateOf(false) }
+        var enableApiSmsSend by remember { mutableStateOf(false) }
+        var enableApiSmsQuery by remember { mutableStateOf(false) }
+        var enableApiCallQuery by remember { mutableStateOf(false) }
+        var enableApiContactQuery by remember { mutableStateOf(false) }
+        var enableApiContactAdd by remember { mutableStateOf(false) }
+        var enableApiWol by remember { mutableStateOf(false) }
+        var enableApiLocation by remember { mutableStateOf(false) }
+        var enableApiBatteryQuery by remember { mutableStateOf(false) }
 
-                R.id.btn_save -> {
-                    val settingVo = checkSetting()
-                    val intent = Intent()
-                    intent.putExtra(KEY_BACK_DESCRIPTION_ACTION, settingVo.description)
-                    intent.putExtra(KEY_BACK_DATA_ACTION, Gson().toJson(settingVo))
-                    setFragmentResult(TASK_ACTION_HTTPSERVER, intent)
-                    popToBack()
-                    return
-                }
+        // 从 eventData 恢复设置
+        var restored by remember { mutableStateOf(false) }
+        if (!restored && eventData != null) {
+            restored = true
+            try {
+                val settingVo = Gson().fromJson(eventData, HttpServerSetting::class.java)
+                isStartServer = settingVo.action == "start"
+                enableApiClone = settingVo.enableApiClone
+                enableApiSmsSend = settingVo.enableApiSmsSend
+                enableApiSmsQuery = settingVo.enableApiSmsQuery
+                enableApiCallQuery = settingVo.enableApiCallQuery
+                enableApiContactQuery = settingVo.enableApiContactQuery
+                enableApiContactAdd = settingVo.enableApiContactAdd
+                enableApiWol = settingVo.enableApiWol
+                enableApiLocation = settingVo.enableApiLocation
+                enableApiBatteryQuery = settingVo.enableApiBatteryQuery
+            } catch (e: Exception) {
+                Log.d(TAG, "restore eventData error: ${e.message}")
             }
-        } catch (e: Exception) {
-            XToastUtils.error(e.message.toString(), 30000)
-            e.printStackTrace()
-            Log.e(TAG, "onClick error: ${e.message}")
         }
-    }
 
-    //检查设置
-    @SuppressLint("SetTextI18n")
-    private fun checkSetting(): HttpServerSetting {
+        // 计算描述
         val enableList = mutableListOf<String>()
-        val disableList = mutableListOf<String>()
-
-        val enableApiClone = binding!!.sbApiClone.isChecked
-        if (enableApiClone) enableList.add(getString(R.string.api_clone)) else disableList.add(getString(R.string.api_clone))
-
-        val enableApiSmsSend = binding!!.sbApiSendSms.isChecked
-        if (enableApiSmsSend) enableList.add(getString(R.string.api_sms_query)) else disableList.add(getString(R.string.api_sms_query))
-
-        val enableApiSmsQuery = binding!!.sbApiQuerySms.isChecked
-        if (enableApiSmsQuery) enableList.add(getString(R.string.api_sms_send)) else disableList.add(getString(R.string.api_sms_send))
-
-        val enableApiCallQuery = binding!!.sbApiQueryCall.isChecked
-        if (enableApiCallQuery) enableList.add(getString(R.string.api_call_query)) else disableList.add(getString(R.string.api_call_query))
-
-        val enableApiContactQuery = binding!!.sbApiQueryContacts.isChecked
-        if (enableApiContactQuery) enableList.add(getString(R.string.api_contact_query)) else disableList.add(getString(R.string.api_contact_query))
-
-        val enableApiContactAdd = binding!!.sbApiAddContacts.isChecked
-        if (enableApiContactAdd) enableList.add(getString(R.string.api_contact_add)) else disableList.add(getString(R.string.api_contact_add))
-
-        val enableApiWol = binding!!.sbApiWol.isChecked
-        if (enableApiWol) enableList.add(getString(R.string.api_wol)) else disableList.add(getString(R.string.api_wol))
-
-        val enableApiLocation = binding!!.sbApiLocation.isChecked
-        if (enableApiLocation) enableList.add(getString(R.string.api_location)) else disableList.add(getString(R.string.api_location))
-
-        val enableApiBatteryQuery = binding!!.sbApiQueryBattery.isChecked
-        if (enableApiBatteryQuery) enableList.add(getString(R.string.api_battery_query)) else disableList.add(getString(R.string.api_battery_query))
+        if (enableApiClone) enableList.add(getString(R.string.api_clone))
+        if (enableApiSmsSend) enableList.add(getString(R.string.api_sms_send))
+        if (enableApiSmsQuery) enableList.add(getString(R.string.api_sms_query))
+        if (enableApiCallQuery) enableList.add(getString(R.string.api_call_query))
+        if (enableApiContactQuery) enableList.add(getString(R.string.api_contact_query))
+        if (enableApiContactAdd) enableList.add(getString(R.string.api_contact_add))
+        if (enableApiWol) enableList.add(getString(R.string.api_wol))
+        if (enableApiLocation) enableList.add(getString(R.string.api_location))
+        if (enableApiBatteryQuery) enableList.add(getString(R.string.api_battery_query))
 
         val description = StringBuilder()
-        val action = if (binding!!.rgHttpServerState.checkedRadioButtonId == R.id.rb_start_server) {
+        if (isStartServer) {
             description.append(getString(R.string.start_server))
             if (enableList.isNotEmpty()) {
                 description.append(", ").append(getString(R.string.enable_function)).append(": ").append(enableList.joinToString(","))
             }
-            if (disableList.isNotEmpty()) {
-                description.append(", ").append(getString(R.string.disable_function)).append(": ").append(disableList.joinToString(","))
-            }
-            "start"
         } else {
             description.append(getString(R.string.stop_server))
-            "stop"
         }
 
-        return HttpServerSetting(description.toString(), action, enableApiClone, enableApiSmsSend, enableApiSmsQuery, enableApiCallQuery, enableApiContactQuery, enableApiContactAdd, enableApiWol, enableApiLocation, enableApiBatteryQuery)
-    }
+        CupertinoTheme {
+            CupertinoSurface(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 标题区域
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.task_http_server),
+                            style = CupertinoTheme.typography.headline,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.task_http_server_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
 
-    //发送短信权限
-    private fun checkSendSmsPermission() {
-        XXPermissions.with(this)
-            // 发送短信
-            .permission(PermissionLists.getSendSmsPermission())
-            .request(object : OnPermissionCallback {
-                override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                    val allGranted = deniedList.isEmpty()
-                    if (!allGranted) {
-                        // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                        val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
-                        if (doNotAskAgain) {
-                            XToastUtils.error(R.string.toast_denied_never)
-                            // 如果是被永久拒绝就跳转到应用权限系统设置页面
-                            XXPermissions.startPermissionActivity(requireContext(), deniedList)
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 服务状态单选
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        ) {
+                            CupertinoButton(
+                                onClick = { isStartServer = true },
+                                size = CupertinoButtonSize.Small,
+                                colors = if (isStartServer) {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                                } else {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                },
+                            ) {
+                                CupertinoText(text = getString(R.string.start_server))
+                            }
+                            CupertinoButton(
+                                onClick = { isStartServer = false },
+                                size = CupertinoButtonSize.Small,
+                                colors = if (!isStartServer) {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors()
+                                } else {
+                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors()
+                                },
+                            ) {
+                                CupertinoText(text = getString(R.string.stop_server))
+                            }
                         }
-                        // 处理权限请求失败的逻辑
-                        binding!!.sbApiSendSms.isChecked = false
-                        return
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 启用功能说明
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = getString(R.string.enable_function),
+                            style = CupertinoTheme.typography.body,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        CupertinoText(
+                            text = getString(R.string.enable_function_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // API 开关列表
+                    apiSwitchRow(R.string.api_clone, R.string.api_clone_tips, enableApiClone) { enableApiClone = it }
+                    apiSwitchRow(R.string.api_sms_query, R.string.api_sms_query_tips, enableApiSmsQuery) { enableApiSmsQuery = it; if (it) XToastUtils.info(getString(R.string.api_location_permission_tips)) }
+                    apiSwitchRow(R.string.api_sms_send, R.string.api_sms_send_tips, enableApiSmsSend) { enableApiSmsSend = it; if (it) XToastUtils.info(getString(R.string.api_location_permission_tips)) }
+                    apiSwitchRow(R.string.api_call_query, R.string.api_call_query_tips, enableApiCallQuery) { enableApiCallQuery = it; if (it) XToastUtils.info(getString(R.string.api_location_permission_tips)) }
+                    apiSwitchRow(R.string.api_contact_query, R.string.api_contact_query_tips, enableApiContactQuery) { enableApiContactQuery = it; if (it) XToastUtils.info(getString(R.string.api_location_permission_tips)) }
+                    apiSwitchRow(R.string.api_contact_add, R.string.api_contact_add_tips, enableApiContactAdd) { enableApiContactAdd = it; if (it) XToastUtils.info(getString(R.string.api_location_permission_tips)) }
+                    apiSwitchRow(R.string.api_wol, R.string.api_wol_tips, enableApiWol) { enableApiWol = it }
+                    apiSwitchRow(R.string.api_location, R.string.api_location_tips, enableApiLocation) { enableApiLocation = it; if (it) XToastUtils.info(getString(R.string.api_location_permission_tips)) }
+                    apiSwitchRow(R.string.api_battery_query, R.string.api_battery_query_tips, enableApiBatteryQuery) { enableApiBatteryQuery = it }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 描述
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CupertinoText(
+                            text = description.toString(),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 底部按钮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        CupertinoButton(
+                            onClick = {
+                                // 删除 - 返回上一页
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.filledButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.discard))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                // 保存
+                                val settingVo = HttpServerSetting(
+                                    description = description.toString(),
+                                    action = if (isStartServer) "start" else "stop",
+                                    enableApiClone = enableApiClone,
+                                    enableApiSmsSend = enableApiSmsSend,
+                                    enableApiSmsQuery = enableApiSmsQuery,
+                                    enableApiCallQuery = enableApiCallQuery,
+                                    enableApiContactQuery = enableApiContactQuery,
+                                    enableApiContactAdd = enableApiContactAdd,
+                                    enableApiWol = enableApiWol,
+                                    enableApiLocation = enableApiLocation,
+                                    enableApiBatteryQuery = enableApiBatteryQuery,
+                                )
+                                val intent = Intent()
+                                intent.putExtra(KEY_BACK_DESCRIPTION_ACTION, settingVo.description)
+                                intent.putExtra(KEY_BACK_DATA_ACTION, Gson().toJson(settingVo))
+                                setFragmentResult(TASK_ACTION_HTTPSERVER, intent)
+                                popToBack()
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.submit))
+                        }
+
+                        CupertinoButton(
+                            onClick = {
+                                // 测试
+                                XToastUtils.info("HttpServer 测试")
+                            },
+                            size = CupertinoButtonSize.Small,
+                            colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                        ) {
+                            CupertinoText(text = getString(R.string.test))
+                        }
                     }
                 }
-            })
+            }
+        }
     }
 
-    //读取短信权限
-    private fun checkReadSmsPermission() {
-        XXPermissions.with(this)
-            // 接收短信
-            .permission(PermissionLists.getReceiveSmsPermission())
-            // 发送短信
-            .permission(PermissionLists.getSendSmsPermission())
-            // 读取短信
-            .permission(PermissionLists.getReadSmsPermission())
-            .request(object : OnPermissionCallback {
-                override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                    val allGranted = deniedList.isEmpty()
-                    if (!allGranted) {
-                        // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                        val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
-                        if (doNotAskAgain) {
-                            XToastUtils.error(R.string.toast_denied_never)
-                            // 如果是被永久拒绝就跳转到应用权限系统设置页面
-                            XXPermissions.startPermissionActivity(requireContext(), deniedList)
-                        }
-                        // 处理权限请求失败的逻辑
-                        binding!!.sbApiQuerySms.isChecked = false
-                        return
-                    }
-                }
-            })
+    // API 开关行
+    @Composable
+    private fun apiSwitchRow(titleRes: Int, tipsRes: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CupertinoText(
+                    text = getString(titleRes),
+                    style = CupertinoTheme.typography.body,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                CupertinoSwitch(
+                    checked = checked,
+                    onCheckedChange = onChange,
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            CupertinoText(
+                text = getString(tipsRes),
+                style = CupertinoTheme.typography.caption1,
+                color = CupertinoTheme.colorScheme.secondaryLabel,
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
     }
-
-    //电话权限
-    private fun checkCallPermission() {
-        XXPermissions.with(this)
-            // 读取电话状态
-            .permission(PermissionLists.getReadPhoneStatePermission())
-            // 读取手机号码
-            .permission(PermissionLists.getReadPhoneNumbersPermission())
-            // 读取通话记录
-            .permission(PermissionLists.getReadCallLogPermission())
-            .request(object : OnPermissionCallback {
-                override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                    val allGranted = deniedList.isEmpty()
-                    if (!allGranted) {
-                        // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                        val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
-                        if (doNotAskAgain) {
-                            XToastUtils.error(R.string.toast_denied_never)
-                            // 如果是被永久拒绝就跳转到应用权限系统设置页面
-                            XXPermissions.startPermissionActivity(requireContext(), deniedList)
-                        }
-                        // 处理权限请求失败的逻辑
-                        binding!!.sbApiQueryCall.isChecked = false
-                        return
-                    }
-                }
-            })
-    }
-
-    //联系人权限
-    private fun checkContactsPermission() {
-        XXPermissions.with(this)
-            .permission(PermissionLists.getReadContactsPermission())
-            .permission(PermissionLists.getWriteContactsPermission())
-            .request(object : OnPermissionCallback {
-                override fun onResult(grantedList: MutableList<IPermission>, deniedList: MutableList<IPermission>) {
-                    val allGranted = deniedList.isEmpty()
-                    if (!allGranted) {
-                        // 判断请求失败的权限是否被用户勾选了不再询问的选项
-                        val doNotAskAgain = XXPermissions.isDoNotAskAgainPermissions(requireActivity(), deniedList)
-                        if (doNotAskAgain) {
-                            XToastUtils.error(R.string.toast_denied_never)
-                            // 如果是被永久拒绝就跳转到应用权限系统设置页面
-                            XXPermissions.startPermissionActivity(requireContext(), deniedList)
-                        }
-                        // 处理权限请求失败的逻辑
-                        binding!!.sbApiQueryContacts.isChecked = false
-                        binding!!.sbApiAddContacts.isChecked = false
-                        return
-                    }
-                }
-            })
-    }
-
 }
