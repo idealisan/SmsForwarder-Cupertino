@@ -21,14 +21,4 @@ data class EmailSetting(
     var fromEmailAlias: String = "", //发件邮箱别名
     var openKeychainSignKeyId: Long = 0L, //OpenKeychain签名密钥ID（0=不签名）
     var openKeychainSignKeyDesc: String = "", //OpenKeychain签名密钥描述（仅用于界面回显）
-) : Serializable {
-
-    fun getEncryptionProtocolCheckId(): Int {
-        return when (encryptionProtocol) {
-            "S/MIME" -> R.id.rb_encryption_protocol_smime
-            "OpenPGP" -> R.id.rb_encryption_protocol_openpgp
-            "OpenKeychain" -> R.id.rb_encryption_protocol_openkeychain
-            else -> R.id.rb_encryption_protocol_plain
-        }
-    }
-}
+) : Serializable
