@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmsForwarder-Cupertino 功能模块文档</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans SC", "Microsoft YaHei", sans-serif; margin: 0; padding: 0; background: #f5f5f7; color: #1d1d1f; line-height: 1.6; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+  header { background: linear-gradient(135deg, #007aff, #005bb5); color: #fff; padding: 32px 24px; border-radius: 16px; margin-bottom: 24px; box-shadow: 0 4px 12px rgba(0,122,255,0.25); }
+  header h1 { margin: 0 0 8px 0; font-size: 26px; font-weight: 700; }
+  header p { margin: 0; opacity: 0.9; font-size: 15px; }
+  .tag { display: inline-block; background: rgba(255,255,255,0.2); color: #fff; padding: 2px 10px; border-radius: 12px; font-size: 12px; margin-right: 8px; margin-bottom: 8px; }
+  .stat-bar { display: flex; gap: 16px; margin-top: 16px; }
+  .stat { background: rgba(255,255,255,0.15); padding: 10px 16px; border-radius: 10px; font-size: 13px; }
+  .stat b { display: block; font-size: 18px; }
+  .module { background: #fff; border: 1px solid #e5e5e5; border-radius: 14px; margin-bottom: 20px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
+  .module-header { padding: 16px 20px; background: #fafafa; border-bottom: 1px solid #e5e5e5; display: flex; align-items: center; justify-content: space-between; }
+  .module-title { font-size: 17px; font-weight: 700; color: #007aff; }
+  .module-desc { font-size: 13px; color: #666; margin-top: 4px; }
+  .module-body { padding: 16px 20px; }
+  .page-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .page-card { background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 12px 16px; font-size: 13px; transition: transform 0.2s, box-shadow 0.2s; }
+  .page-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+  .page-name { font-weight: 600; color: #007aff; margin-bottom: 4px; }
+  .page-file { font-size: 11px; color: #999; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; }
+  .page-refactor { font-size: 11px; color: #34c759; margin-top: 6px; }
+  .page-native { font-size: 11px; color: #ff9500; margin-top: 6px; }
+  .section-title { font-size: 20px; font-weight: 700; margin: 28px 0 12px 0; color: #1d1d1f; border-left: 4px solid #007aff; padding-left: 12px; }
+  .sub-section { font-size: 15px; font-weight: 600; margin: 16px 0 8px 0; color: #333; }
+  ul { margin: 6px 0 12px 20px; padding: 0; }
+  li { margin-bottom: 4px; }
+  .badge { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .badge-refactored { background: #34c759; }
+  .badge-native { background: #ff9500; }
+  .footer { margin-top: 32px; padding: 20px; color: #888; font-size: 12px; border-top: 1px solid #e5e5e5; text-align: center; }
+  .arch { background: #fff; border: 1px solid #e5e5e5; border-radius: 14px; padding: 20px; margin-bottom: 20px; }
+  .arch h3 { margin-top: 0; color: #007aff; }
+  .arch-flow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .arch-step { background: #e8f4ff; color: #007aff; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+  .arch-arrow { color: #999; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>SmsForwarder-Cupertino 功能模块文档</h1>
+    <p>短信转发与自动化应用 &mdash; 按业务功能划分的模块说明</p>
+    <div class="stat-bar">
+      <div class="stat"><b>52</b>个页面/模块</div>
+      <div class="stat"><b>5</b>大业务领域</div>
+      <div class="stat"><b>15</b>个发送通道</div>
+      <div class="stat"><b>11</b>个动作类型</div>
+      <div class="stat"><b>11</b>个条件类型</div>
+    </div>
+  </div>
+
+  <!-- 架构概览 -->
+  <div class="arch">
+    <h3>整体架构（业务视角）</h3>
+    <div class="arch-flow">
+      <span class="arch-step">接收监听</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">自动任务（条件+动作）</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">转发规则</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">发送通道</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">外部目标</span>
+    </div>
+    <p style="margin-top: 10px; font-size: 13px; color: #666;">
+      短信/来电/通知等事件由接收器捕获，匹配自动任务的触发条件，执行对应动作；
+      转发规则决定消息如何路由到配置的发送通道；客户端模块支持远程控制本机。
+    </p>
+  </div>
+
+  <!-- 第一部分：自动任务 -->
+  <div class="section-title">1. 自动任务 (Automation Tasks)</div>
+  <p style="color:#666; font-size:13px;">核心自动化引擎：配置"如果&hellip; 就执行&hellip;"的任务，实现设备事件的自动化响应。</p>
+
+  <div class="module">
+    <div class="module-header">
+      <div>
+        <div class="module-title">1.1 自动任务管理</div>
+        <div class="module-desc">任务列表与任务编辑器，创建和管理自动化任务</div>
+      </div>
+      <span class="tag">核心</span>
+    </div>
+    <div class="module-body">
+      <div class="page-list">
+        <div class="page-card">
+          <div class="page-name"><span class="badge badge-refactored"></span>自动任务</div>
+          <div class="page-file">TasksFragment.kt</div>
+          <div class="page-refactor">已重构：Compose Cupertino</div>
+        </div>
+        <div class="page-card">
+          <div class="page-name"><span class="badge badge-refactored"></span>自动任务·编辑器</div>
+          <div class="page-file">TasksEditFragment.kt</div>
+          <div class="page-refactor">已重构：Compose Cupertino</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="module">
+    <div class="module-header">
+      <div>
+        <div class="module-title">1.2 触发条件 (Trigger Conditions)</div>
+        <div class="module-desc">自动任务的触发方式，共 11 种条件类型</div>
+      </div>
+      <span class="tag">条件</span>
+    </div>
+    <div class="module-body">
+      <div class="page-list">
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>定时任务 (Cron)</div><div class="page-file">condition/CronFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name">到达地点 (ToAddress)</div><div class="page-file">condition/ToAddressFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">离开地点 (LeaveAddress)</div><div class="page-file">condition/LeaveAddressFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">网络变化 (Network)</div><div class="page-file">condition/NetworkFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">SIM 卡状态 (Sim)</div><div class="page-file">condition/SimFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">电量变化 (Battery)</div><div class="page-file">condition/BatteryFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">充电状态 (Charge)</div><div class="page-file">condition/ChargeFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">锁屏 (LockScreen)</div><div class="page-file">condition/LockScreenFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>短信广播 (SMS)</div><div class="page-file">condition/MsgFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>通话广播 (Call)</div><div class="page-file">condition/MsgFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>APP 通知 (App)</div><div class="page-file">condition/MsgFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>蓝牙设备 (Bluetooth)</div><div class="page-file">condition/BluetoothFragment.kt</div><div class="page-refactor">已重构</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="module">
+    <div class="module-header">
+      <div>
+        <div class="module-title">1.3 执行动作 (Actions)</div>
+        <div class="module-desc">自动任务触发后执行的操作，共 11 种动作类型</div>
+      </div>
+      <span class="tag">动作</span>
+    </div>
+    <div class="module-body">
+      <div class="page-list">
+        <div class="page-card"><div class="page-name">发送短信 (SendSms)</div><div class="page-file">action/SendSmsFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">通知 (Notification)</div><div class="page-file">action/NotificationFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">清理器 (Cleaner)</div><div class="page-file">action/CleanerFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>系统设置 (Settings)</div><div class="page-file">action/SettingsFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name">Frp 内网穿透 (Frpc)</div><div class="page-file">action/FrpcFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">HTTP 服务器 (HttpServer)</div><div class="page-file">action/HttpServerFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">规则转发 (Rule)</div><div class="page-file">action/RuleFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">发送者 (Sender)</div><div class="page-file">action/SenderFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>告警提醒 (Alarm)</div><div class="page-file">action/AlarmFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name">重发 (Resend)</div><div class="page-file">action/ResendFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">任务嵌套 (Task)</div><div class="page-file">action/TaskActionFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">远程 WOL (Wol)</div><div class="page-file">action/WolFragment.kt</div><div class="page-refactor">未重构</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 第二部分：转发规则 -->
+  <div class="section-title">2. 转发规则 (Forwarding Rules)</div>
+  <p style="color:#666; font-size:13px;">消息转发规则：根据条件（字段/检查方式/匹配值/SIM 卡槽）决定消息如何路由到发送通道。</p>
+  <div class="module">
+    <div class="module-header">
+      <div>
+        <div class="module-title">2.1 转发规则</div>
+        <div class="module-desc">规则列表与规则编辑器，支持短信/通话/APP 通知类型规则</div>
+      </div>
+      <span class="tag">核心</span>
+    </div>
+    <div class="module-body">
+      <div class="page-list">
+        <div class="page-card"><div class="page-name">转发规则</div><div class="page-file">RulesFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>转发规则·编辑器</div><div class="page-file">RulesEditFragment.kt</div><div class="page-refactor">已重构</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 第三部分：发送通道 -->
+  <div class="section-title">3. 发送通道 (Senders)</div>
+  <p style="color:#666; font-size:13px;">消息的发送目标，支持 15 种通知/通道方式。</p>
+  <div class="module">
+    <div class="module-header">
+      <div>
+        <div class="module-title">3.1 发送通道管理</div>
+        <div class="module-desc">通道列表与各通道的编辑配置页面</div>
+      </div>
+      <span class="tag">核心</span>
+    </div>
+    <div class="module-body">
+      <div class="page-list">
+        <div class="page-card"><div class="page-name">发送通道 (列表)</div><div class="page-file">SendersFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">Bark</div><div class="page-file">senders/BarkFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">钉钉群机器人</div><div class="page-file">senders/DingtalkGroupRobotFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">钉钉企业机器人</div><div class="page-file">senders/DingtalkInnerRobotFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">企业微信群机器人</div><div class="page-file">senders/WeworkRobotFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">企业微信应用</div><div class="page-file">senders/WeworkAgentFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">Email</div><div class="page-file">senders/EmailFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">飞书群机器人</div><div class="page-file">senders/FeishuFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">飞书企业应用</div><div class="page-file">senders/FeishuAppFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">Server酱·Turbo</div><div class="page-file">senders/ServerchanFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">PushPlus</div><div class="page-file">senders/PushplusFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">Gotify</div><div class="page-file">senders/GotifyFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">Telegram 机器人</div><div class="page-file">senders/TelegramFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">Socket</div><div class="page-file">senders/SocketFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">Webhook</div><div class="page-file">senders/WebhookFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">URL Scheme</div><div class="page-file">senders/UrlSchemeFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">SMS</div><div class="page-file">senders/SmsFragment.kt</div><div class="page-refactor">未重构</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 第四部分：客户端远程控制 -->
+  <div class="section-title">4. 客户端远程控制 (Client Remote Control)</div>
+  <p style="color:#666; font-size:13px;">通过 HTTP 服务端远程控制本机，实现查电量、发短信、找手机、查话簿/短信/通话、WOL 等功能。</p>
+  <div class="module">
+    <div class="module-header">
+      <div>
+        <div class="module-title">4.1 客户端子页面</div>
+        <div class="module-desc">主动控制·客户端下的 9 个远程操作子页面</div>
+      </div>
+      <span class="tag">客户端</span>
+    </div>
+    <div class="module-body">
+      <div class="page-list">
+        <div class="page-card"><div class="page-name">主动控制·客户端</div><div class="page-file">ClientFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>远程查电量</div><div class="page-file">client/BatteryQueryFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>远程 WOL</div><div class="page-file">client/WolSendFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>远程发短信</div><div class="page-file">client/SmsSendFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>远程找手机</div><div class="page-file">client/LocationFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>远程查话簿</div><div class="page-file">client/ContactQueryFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>远程加话簿</div><div class="page-file">client/ContactAddFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>远程查短信</div><div class="page-file">client/SmsQueryFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>远程查通话</div><div class="page-file">client/CallQueryFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>一键换新机</div><div class="page-file">client/CloneFragment.kt</div><div class="page-refactor">已重构</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 第五部分：服务端与系统 -->
+  <div class="section-title">5. 服务端与系统 (Server & System)</div>
+  <p style="color:#666; font-size:13px;">HTTP 服务端 API、通用设置、日志、关于等系统级功能。</p>
+  <div class="module">
+    <div class="module-header">
+      <div>
+        <div class="module-title">5.1 系统页面</div>
+        <div class="module-desc">通用设置、服务端、协议、关于、日志等</div>
+      </div>
+      <span class="tag">系统</span>
+    </div>
+    <div class="module-body">
+      <div class="page-list">
+        <div class="page-card"><div class="page-name"><span class="badge badge-refactored"></span>通用设置</div><div class="page-file">fragment/SettingsFragment.kt</div><div class="page-refactor">已重构</div></div>
+        <div class="page-card"><div class="page-name">主动控制·服务端</div><div class="page-file">ServerFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">关于软件</div><div class="page-file">AboutFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">应用列表</div><div class="page-file">AppListFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">转发日志</div><div class="page-file">LogsFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">Logcat</div><div class="page-file">LogcatFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">Markdown</div><div class="page-file">MarkdownFragment.kt</div><div class="page-native">保持原生（复杂组件）</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="module">
+    <div class="module-header">
+      <div>
+        <div class="module-title">5.2 Frp 内网穿透</div>
+        <div class="module-desc">Frpc 配置与编辑</div>
+      </div>
+      <span class="tag">系统</span>
+    </div>
+    <div class="module-body">
+      <div class="page-list">
+        <div class="page-card"><div class="page-name">Frp 内网穿透</div><div class="page-file">FrpcFragment.kt</div><div class="page-refactor">未重构</div></div>
+        <div class="page-card"><div class="page-name">Frp 内网穿透·编辑配置</div><div class="page-file">FrpcEditFragment.kt</div><div class="page-native">保持原生（复杂组件）</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 第六部分：接收监听与后台 -->
+  <div class="section-title">6. 接收监听与后台任务 (Receivers & Workers)</div>
+  <p style="color:#666; font-size:13px;">后台接收设备事件并执行相应处理，不对用户直接可见。</p>
+  <div class="arch">
+    <h3>接收器 (Receivers)</h3>
+    <div class="arch-flow">
+      <span class="arch-step">SmsReceiver</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">PhoneStateReceiver</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">SimStateReceiver</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">NetworkChangeReceiver</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">LockScreenReceiver</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">BluetoothReceiver</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">BatteryReceiver</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">BootCompletedReceiver</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">CactusReceiver</span>
+    </div>
+    <h3 style="margin-top:16px;">后台工作者 (Workers)</h3>
+    <div class="arch-flow">
+      <span class="arch-step">SendWorker</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">SendLogicWorker</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">ActionWorker</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">CronWorker</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">LocationWorker</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">BluetoothWorker</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">LockScreenWorker</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">NetworkWorker</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">SimWorker</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">BatteryWorker</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">LoadAppListWorker</span>
+      <span class="arch-arrow">&#8594;</span>
+      <span class="arch-step">UpdateLogsWorker</span>
+    </div>
+  </div>
+
+  <!-- 第七部分：数据层 -->
+  <div class="section-title">7. 数据层 (Data Layer)</div>
+  <div class="arch">
+    <h3>数据库实体 (Room Entities)</h3>
+    <ul>
+      <li><b>Task</b> &mdash; 自动任务记录（包含条件/动作 JSON）</li>
+      <li><b>Rule</b> &mdash; 转发规则记录（字段/检查/值/发送者/静默时段）</li>
+      <li><b>Sender</b> &mdash; 发送通道记录（类型/名称/设置 JSON）</li>
+      <li><b>MsgInfo</b> &mdash; 消息信息（短信/通话/APP 通知统一模型）</li>
+      <li><b>SmsInfo / CallInfo / ContactInfo / LocationInfo / BatteryInfo / SimInfo / ImageInfo / CloneInfo</b> &mdash; 各类数据实体</li>
+    </ul>
+    <h3 style="margin-top:16px;">仓库层 (Repositories)</h3>
+    <ul>
+      <li>TaskRepository &mdash; 任务 CRUD</li>
+      <li>RuleRepository &mdash; 规则 CRUD</li>
+      <li>SenderRepository &mdash; 发送通道 CRUD</li>
+      <li>MsgRepository &mdash; 消息记录</li>
+      <li>LogsRepository &mdash; 转发日志</li>
+      <li>FrpcRepository &mdash; Frpc 配置</li>
+    </ul>
+    <h3 style="margin-top:16px;">HTTP 服务端控制器 (Server Controllers)</h3>
+    <ul>
+      <li>WolController &mdash; 远程唤醒</li>
+      <li>SmsController &mdash; 远程发短信/查短信</li>
+      <li>LocationController &mdash; 远程定位</li>
+      <li>ContactController &mdash; 远程话簿查询/添加</li>
+      <li>ConfigController &mdash; 配置查询</li>
+      <li>CloneController &mdash; 一键换新机（推送/拉取/导出/导入）</li>
+    </ul>
+  </div>
+
+  <div class="footer">
+    SmsForwarder-Cupertino 功能模块文档 &middot; 按业务功能划分 &middot; 共 52 个页面/模块
+  </div>
+</div>
+
+</body>
+</html>
