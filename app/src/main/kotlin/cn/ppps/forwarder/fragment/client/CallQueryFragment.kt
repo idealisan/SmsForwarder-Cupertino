@@ -1,8 +1,10 @@
 package cn.ppps.forwarder.fragment.client
 
-import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,16 +16,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentClientCallQueryBinding
@@ -39,7 +45,6 @@ import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.PhoneUtils
 import cn.ppps.forwarder.utils.RSACrypt
 import cn.ppps.forwarder.utils.SM4Crypt
-import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -106,11 +111,6 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
         }
 
         val context = LocalContext.current
-        val callTypeOptions = arrayOf(
-            getString(R.string.call_type_option_missed),
-            getString(R.string.call_type_option_call_out),
-            getString(R.string.call_type_option_received)
-        )
 
         CupertinoTheme {
             CupertinoSurface(modifier = Modifier.fillMaxSize()) {
@@ -120,51 +120,54 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 通话类型选择（三个按钮）
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        repeat(3) { index ->
-                            val typeValue = 3 - index
-                            CupertinoButton(
-                                onClick = {
-                                    callType.value = typeValue
-                                    uiState.callType.value = typeValue
-                                },
-                                size = CupertinoButtonSize.Small,
-                                colors = if (callType.value == typeValue)
-                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
-                                else
-                                    io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
-                            ) {
-                                CupertinoText(text = callTypeOptions[index])
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // 搜索框
+                    // 标题区域
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         CupertinoText(
-                            text = getString(R.string.search_keyword),
-                            style = CupertinoTheme.typography.body,
+                            text = "📞",
+                            style = TextStyle(fontSize = 40.sp),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_call_query),
+                            style = TextStyle(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        BasicTextField(
-                            value = keyword.value,
-                            onValueChange = { newValue: String ->
-                                keyword.value = newValue
-                                uiState.keyword.value = newValue
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
+                        CupertinoText(
+                            text = getString(R.string.api_call_query_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
                     }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 通话类型选择（分段控制器，三个按钮）
+                    CallTypeSegment(
+                        selected = callType.value,
+                        onSelect = { typeValue ->
+                            callType.value = typeValue
+                            uiState.callType.value = typeValue
+                        },
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    // 搜索框
+                    SearchField(
+                        value = keyword.value,
+                        onChange = { newValue ->
+                            keyword.value = newValue
+                            uiState.keyword.value = newValue
+                        },
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     // 查询按钮
                     CupertinoButton(
@@ -179,88 +182,219 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
                         CupertinoText(text = getString(R.string.query))
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
+                    // 结果列表 / 空状态 / 加载中
                     if (isLoading.value) {
-                        CupertinoText(
-                            text = getString(R.string.loading),
-                            style = CupertinoTheme.typography.body,
-                        )
+                        LoadingState()
                     } else if (callList.value.isEmpty()) {
-                        CupertinoText(
-                            text = getString(R.string.no_data),
-                            style = CupertinoTheme.typography.body,
-                            color = CupertinoTheme.colorScheme.secondaryLabel,
-                        )
+                        EmptyState()
                     } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            itemsIndexed(callList.value) { index, call ->
-                                val from = if (call.name.isEmpty()) call.number else call.number + " | " + call.name
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        CupertinoText(
-                                            text = from,
-                                            style = CupertinoTheme.typography.body,
-                                        )
-                                        CupertinoText(
-                                            text = DateUtils.getFriendlyTimeSpanByNow(call.dateLong),
-                                            style = CupertinoTheme.typography.caption1,
-                                            color = CupertinoTheme.colorScheme.secondaryLabel,
-                                        )
-                                        CupertinoText(
-                                            text = getString(R.string.call_duration) + call.duration + getString(R.string.seconds),
-                                            style = CupertinoTheme.typography.body,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    // 复制
-                                    IconButton(
-                                        onClick = {
-                                            XToastUtils.info(String.format(getString(R.string.copied_to_clipboard), from))
-                                            ClipboardUtils.copyText(from)
-                                        },
-                                    ) {
-                                        CupertinoText(text = getString(R.string.copy))
-                                    }
-                                    // 拨打
-                                    IconButton(
-                                        onClick = {
-                                            XToastUtils.info(getString(R.string.local_call) + call.number)
-                                            PhoneUtils.dial(call.number)
-                                        },
-                                    ) {
-                                        CupertinoText(text = getString(R.string.call))
-                                    }
-                                    // 回复（发短信）
-                                    IconButton(
-                                        onClick = {
-                                            XToastUtils.info(getString(R.string.remote_sms) + call.number)
-                                            LiveEventBus.get<Int>(EVENT_KEY_SIM_SLOT).post(call.simId)
-                                            LiveEventBus.get<String>(EVENT_KEY_PHONE_NUMBERS).post(call.number)
-                                            val activity = context as? XPageActivity
-                                            if (activity != null) {
-                                                PageOption.to(SmsSendFragment::class.java)
-                                                    .setNewActivity(true)
-                                                    .open(activity)
-                                            }
-                                        },
-                                    ) {
-                                        CupertinoText(text = getString(R.string.reply))
-                                    }
+                        CallList(
+                            items = callList.value,
+                            onCopy = { from ->
+                                XToastUtils.info(
+                                    String.format(getString(R.string.copied_to_clipboard), from),
+                                )
+                                ClipboardUtils.copyText(from)
+                            },
+                            onDial = { number ->
+                                XToastUtils.info(getString(R.string.local_call) + number)
+                                PhoneUtils.dial(number)
+                            },
+                            onReply = { number, simId ->
+                                XToastUtils.info(getString(R.string.remote_sms) + number)
+                                LiveEventBus.get<Int>(EVENT_KEY_SIM_SLOT).post(simId)
+                                LiveEventBus.get<String>(EVENT_KEY_PHONE_NUMBERS).post(number)
+                                val activity = context as? XPageActivity
+                                if (activity != null) {
+                                    PageOption.to(SmsSendFragment::class.java)
+                                        .setNewActivity(true)
+                                        .open(activity)
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun CallTypeSegment(
+        selected: Int,
+        onSelect: (Int) -> Unit,
+    ) {
+        val options = listOf(
+            Pair(3, getString(R.string.call_type_option_missed)),
+            Pair(2, getString(R.string.call_type_option_call_out)),
+            Pair(1, getString(R.string.call_type_option_received)),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEachIndexed { index, (typeValue, label) ->
+                val isSelected = selected == typeValue
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onSelect(typeValue) },
+                ) {
+                    CupertinoButton(
+                        onClick = { onSelect(typeValue) },
+                        size = CupertinoButtonSize.Small,
+                        colors = if (isSelected)
+                            io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+                        else
+                            io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                    ) {
+                        CupertinoText(text = label)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SearchField(
+        value: String,
+        onChange: (String) -> Unit,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            CupertinoText(
+                text = getString(R.string.search_keyword),
+                style = CupertinoTheme.typography.body,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            androidx.compose.foundation.text.BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+        }
+    }
+
+    @Composable
+    private fun LoadingState() {
+        CupertinoText(
+            text = getString(R.string.loading),
+            style = CupertinoTheme.typography.body,
+        )
+    }
+
+    @Composable
+    private fun EmptyState() {
+        CupertinoText(
+            text = getString(R.string.no_data),
+            style = CupertinoTheme.typography.body,
+            color = CupertinoTheme.colorScheme.secondaryLabel,
+        )
+    }
+
+    @Composable
+    private fun CallList(
+        items: List<CallInfo>,
+        onCopy: (String) -> Unit,
+        onDial: (String) -> Unit,
+        onReply: (String, Int) -> Unit,
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(items) { index, call ->
+                val from = if (call.name.isEmpty()) call.number else call.number + " | " + call.name
+                CallItem(
+                    from = from,
+                    date = DateUtils.getFriendlyTimeSpanByNow(call.dateLong),
+                    duration = getString(R.string.call_duration) + call.duration + getString(R.string.seconds),
+                    onCopy = { onCopy(from) },
+                    onDial = { onDial(call.number) },
+                    onReply = { onReply(call.number, call.simId) },
+                )
+                if (index < items.size - 1) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun CallItem(
+        from: String,
+        date: String,
+        duration: String,
+        onCopy: () -> Unit,
+        onDial: () -> Unit,
+        onReply: () -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFFFFF),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFE5E5EA),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 14.dp, horizontal = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                ) {
+                    CupertinoText(
+                        text = from,
+                        style = CupertinoTheme.typography.body,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    CupertinoText(
+                        text = date,
+                        style = CupertinoTheme.typography.caption1,
+                        color = CupertinoTheme.colorScheme.secondaryLabel,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    CupertinoText(
+                        text = duration,
+                        style = CupertinoTheme.typography.body,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                // 复制
+                CupertinoButton(
+                    onClick = onCopy,
+                    size = CupertinoButtonSize.Small,
+                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                ) {
+                    CupertinoText(text = getString(R.string.copy))
+                }
+                // 拨打
+                CupertinoButton(
+                    onClick = onDial,
+                    size = CupertinoButtonSize.Small,
+                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                ) {
+                    CupertinoText(text = getString(R.string.call))
+                }
+                // 回复（发短信）
+                CupertinoButton(
+                    onClick = onReply,
+                    size = CupertinoButtonSize.Small,
+                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                ) {
+                    CupertinoText(text = getString(R.string.reply))
                 }
             }
         }
@@ -276,7 +410,7 @@ class CallQueryFragment : BaseFragment<FragmentClientCallQueryBinding?>() {
         val timestamp = System.currentTimeMillis()
         msgMap["timestamp"] = timestamp
         val clientSignKey = HttpServerUtils.clientSignKey
-        if (!TextUtils.isEmpty(clientSignKey)) {
+        if (!XRouterTextUtils.isEmpty(clientSignKey)) {
             msgMap["sign"] = HttpServerUtils.calcSign(timestamp.toString(), clientSignKey)
         }
 

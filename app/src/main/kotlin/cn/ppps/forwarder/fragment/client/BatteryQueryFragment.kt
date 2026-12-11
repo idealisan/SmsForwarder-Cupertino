@@ -2,15 +2,20 @@ package cn.ppps.forwarder.fragment.client
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,11 +23,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
-import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.databinding.FragmentClientBatteryQueryBinding
 import cn.ppps.forwarder.entity.BatteryInfo
 import cn.ppps.forwarder.server.model.BaseResponse
@@ -41,6 +49,8 @@ import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xrouter.utils.TextUtils
 import com.xuexiang.xui.widget.actionbar.TitleBar
 import com.xuexiang.xutil.data.ConvertTools
+import io.github.robinpcrd.cupertino.CupertinoButton
+import io.github.robinpcrd.cupertino.CupertinoButtonSize
 import io.github.robinpcrd.cupertino.CupertinoSurface
 import io.github.robinpcrd.cupertino.CupertinoText
 import io.github.robinpcrd.cupertino.ExperimentalCupertinoApi
@@ -74,10 +84,23 @@ class BatteryQueryFragment : BaseFragment<FragmentClientBatteryQueryBinding?>() 
     @OptIn(ExperimentalCupertinoApi::class)
     @Composable
     private fun BatteryContent() {
-        var batteryItems by remember { mutableStateOf(emptyList<String>()) }
+        var batteryItems by remember { mutableStateOf(emptyList<BatteryItem>()) }
         var isLoading by remember { mutableStateOf(false) }
+        var refreshSeconds by remember { mutableStateOf(0) }
 
-        // 发送请求
+        // 倒计时
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (refreshSeconds > 0) {
+                var remaining = refreshSeconds
+                while (remaining > 0) {
+                    Thread.sleep(1000)
+                    remaining--
+                    refreshSeconds = remaining
+                }
+            }
+        }
+
+        // 初始加载
         androidx.compose.runtime.LaunchedEffect(Unit) {
             isLoading = true
             sendBatteryQuery { result ->
@@ -101,36 +124,124 @@ class BatteryQueryFragment : BaseFragment<FragmentClientBatteryQueryBinding?>() 
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 电池图标（用文本符号代替，避免引用不可用的 drawable）
-                    CupertinoText(
-                        text = "🔋",
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    if (isLoading) {
+                    // 标题区域
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         CupertinoText(
-                            text = "加载中...",
-                            style = CupertinoTheme.typography.body,
+                            text = "🔋",
+                            style = TextStyle(fontSize = 48.sp),
                         )
-                    } else if (batteryItems.isEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
                         CupertinoText(
-                            text = "暂无数据",
-                            style = CupertinoTheme.typography.body,
+                            text = getString(R.string.api_battery_query),
+                            style = TextStyle(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_battery_query_tips),
+                            style = CupertinoTheme.typography.caption1,
                             color = CupertinoTheme.colorScheme.secondaryLabel,
                         )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            items(batteryItems) { item ->
-                                CupertinoText(
-                                    text = item,
-                                    style = CupertinoTheme.typography.body,
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 电池信息卡片
+                    BatteryInfoCard(
+                        items = batteryItems,
+                        isLoading = isLoading,
+                    )
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 刷新按钮
+                    CupertinoButton(
+                        onClick = {
+                            refreshSeconds = 3
+                            isLoading = true
+                            sendBatteryQuery { result ->
+                                isLoading = false
+                                when (result) {
+                                    is Result.Success -> {
+                                        batteryItems = result.data
+                                    }
+                                    is Result.Failure -> {
+                                        XToastUtils.error(result.exception?.message ?: getString(R.string.request_failed))
+                                    }
+                                }
                             }
-                        }
+                        },
+                        size = CupertinoButtonSize.Small,
+                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                    ) {
+                        CupertinoText(
+                            text = if (refreshSeconds > 0) getString(R.string.seconds_n, refreshSeconds) else getString(R.string.refresh),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun BatteryInfoCard(
+        items: List<BatteryItem>,
+        isLoading: Boolean,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFFFFF),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFE5E5EA),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 16.dp, horizontal = 16.dp),
+        ) {
+            if (isLoading) {
+                CupertinoText(
+                    text = "加载中...",
+                    style = CupertinoTheme.typography.body,
+                    color = CupertinoTheme.colorScheme.secondaryLabel,
+                )
+            } else if (items.isEmpty()) {
+                CupertinoText(
+                    text = "暂无数据",
+                    style = CupertinoTheme.typography.body,
+                    color = CupertinoTheme.colorScheme.secondaryLabel,
+                )
+            } else {
+                items.forEachIndexed { index, item ->
+                    if (index > 0) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CupertinoText(
+                            text = item.label,
+                            style = CupertinoTheme.typography.body,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                            modifier = Modifier.width(90.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        CupertinoText(
+                            text = item.value,
+                            style = TextStyle(
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
                     }
                 }
             }
@@ -218,14 +329,14 @@ class BatteryQueryFragment : BaseFragment<FragmentClientBatteryQueryBinding?>() 
                     if (resp.code == 200) {
                         XToastUtils.success(getString(R.string.request_succeeded))
                         val batteryInfo = resp.data ?: return
-                        val items = mutableListOf<String>()
-                        items.add(String.format(getString(R.string.battery_level), batteryInfo.level))
-                        if (batteryInfo.scale.isNotEmpty()) items.add(String.format(getString(R.string.battery_scale), batteryInfo.scale))
-                        if (batteryInfo.voltage.isNotEmpty()) items.add(String.format(getString(R.string.battery_voltage), batteryInfo.voltage))
-                        if (batteryInfo.temperature.isNotEmpty()) items.add(String.format(getString(R.string.battery_temperature), batteryInfo.temperature))
-                        items.add(String.format(getString(R.string.battery_status), batteryInfo.status))
-                        items.add(String.format(getString(R.string.battery_health), batteryInfo.health))
-                        items.add(String.format(getString(R.string.battery_plugged), batteryInfo.plugged))
+                        val items = mutableListOf<BatteryItem>()
+                        items.add(BatteryItem(getString(R.string.battery_level), String.format(getString(R.string.battery_level), batteryInfo.level)))
+                        if (batteryInfo.scale.isNotEmpty()) items.add(BatteryItem(getString(R.string.battery_scale), String.format(getString(R.string.battery_scale), batteryInfo.scale)))
+                        if (batteryInfo.voltage.isNotEmpty()) items.add(BatteryItem(getString(R.string.battery_voltage), String.format(getString(R.string.battery_voltage), batteryInfo.voltage)))
+                        if (batteryInfo.temperature.isNotEmpty()) items.add(BatteryItem(getString(R.string.battery_temperature), String.format(getString(R.string.battery_temperature), batteryInfo.temperature)))
+                        items.add(BatteryItem(getString(R.string.battery_status), String.format(getString(R.string.battery_status), batteryInfo.status)))
+                        items.add(BatteryItem(getString(R.string.battery_health), String.format(getString(R.string.battery_health), batteryInfo.health)))
+                        items.add(BatteryItem(getString(R.string.battery_plugged), String.format(getString(R.string.battery_plugged), batteryInfo.plugged)))
                         callback(Result.Success(items))
                     } else {
                         callback(Result.Failure(Exception(getString(R.string.request_failed) + resp.msg)))
@@ -241,7 +352,9 @@ class BatteryQueryFragment : BaseFragment<FragmentClientBatteryQueryBinding?>() 
     }
 
     private sealed class Result {
-        data class Success(val data: List<String>) : Result()
+        data class Success(val data: List<BatteryItem>) : Result()
         data class Failure(val exception: Exception?) : Result()
     }
+
+    private data class BatteryItem(val label: String, val value: String)
 }
