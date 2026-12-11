@@ -3,7 +3,9 @@ package cn.ppps.forwarder.fragment.client
 import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import androidx.core.text.isDigitsOnly
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,8 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,8 +24,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentClientContactQueryBinding
@@ -38,7 +43,6 @@ import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.PhoneUtils
 import cn.ppps.forwarder.utils.RSACrypt
 import cn.ppps.forwarder.utils.SM4Crypt
-import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -110,6 +114,33 @@ class ContactQueryFragment : BaseFragment<FragmentClientContactQueryBinding?>() 
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    // 标题区域
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CupertinoText(
+                            text = "📇",
+                            style = TextStyle(fontSize = 40.sp),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_contact_query),
+                            style = TextStyle(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_contact_query_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
                     // 搜索框
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -119,7 +150,7 @@ class ContactQueryFragment : BaseFragment<FragmentClientContactQueryBinding?>() 
                             style = CupertinoTheme.typography.body,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        BasicTextField(
+                        androidx.compose.foundation.text.BasicTextField(
                             value = keyword,
                             onValueChange = { newValue: String ->
                                 keyword = newValue
@@ -143,82 +174,148 @@ class ContactQueryFragment : BaseFragment<FragmentClientContactQueryBinding?>() 
                         CupertinoText(text = getString(R.string.query))
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
+                    // 结果列表 / 空状态 / 加载中
                     if (isLoading) {
-                        CupertinoText(
-                            text = getString(R.string.loading),
-                            style = CupertinoTheme.typography.body,
-                        )
+                        LoadingState()
                     } else if (contactList.isEmpty()) {
-                        CupertinoText(
-                            text = getString(R.string.no_data),
-                            style = CupertinoTheme.typography.body,
-                            color = CupertinoTheme.colorScheme.secondaryLabel,
-                        )
+                        EmptyState()
                     } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            itemsIndexed(contactList) { index, contact ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        CupertinoText(
-                                            text = contact.name,
-                                            style = CupertinoTheme.typography.body,
-                                        )
-                                        CupertinoText(
-                                            text = contact.phoneNumber,
-                                            style = CupertinoTheme.typography.caption1,
-                                            color = CupertinoTheme.colorScheme.secondaryLabel,
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    // 复制
-                                    IconButton(
-                                        onClick = {
-                                            val str = contact.toString()
-                                            ClipboardUtils.copyText(str)
-                                            XToastUtils.info(String.format(getString(R.string.copied_to_clipboard), str))
-                                        },
-                                    ) {
-                                        CupertinoText(text = getString(R.string.copy))
-                                    }
-                                    // 拨打
-                                    IconButton(
-                                        onClick = {
-                                            XToastUtils.info(getString(R.string.call))
-                                            PhoneUtils.dial(contact.phoneNumber)
-                                        },
-                                    ) {
-                                        CupertinoText(text = getString(R.string.call))
-                                    }
-                                    // 回复（发短信）
-                                    IconButton(
-                                        onClick = {
-                                            XToastUtils.info(getString(R.string.reply))
-                                            LiveEventBus.get<String>(EVENT_KEY_PHONE_NUMBERS).post(contact.phoneNumber)
-                                            val activity = context as? XPageActivity
-                                            if (activity != null) {
-                                                PageOption.to(SmsSendFragment::class.java)
-                                                    .setNewActivity(true)
-                                                    .open(activity)
-                                            }
-                                        },
-                                    ) {
-                                        CupertinoText(text = getString(R.string.reply))
-                                    }
+                        ContactList(
+                            items = contactList,
+                            onCopy = { contact ->
+                                val str = contact.toString()
+                                ClipboardUtils.copyText(str)
+                                XToastUtils.info(String.format(getString(R.string.copied_to_clipboard), str))
+                            },
+                            onDial = { number ->
+                                XToastUtils.info(getString(R.string.call))
+                                PhoneUtils.dial(number)
+                            },
+                            onReply = { number ->
+                                XToastUtils.info(getString(R.string.reply))
+                                LiveEventBus.get<String>(EVENT_KEY_PHONE_NUMBERS).post(number)
+                                val activity = context as? XPageActivity
+                                if (activity != null) {
+                                    PageOption.to(SmsSendFragment::class.java)
+                                        .setNewActivity(true)
+                                        .open(activity)
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun LoadingState() {
+        CupertinoText(
+            text = getString(R.string.loading),
+            style = CupertinoTheme.typography.body,
+        )
+    }
+
+    @Composable
+    private fun EmptyState() {
+        CupertinoText(
+            text = getString(R.string.no_data),
+            style = CupertinoTheme.typography.body,
+            color = CupertinoTheme.colorScheme.secondaryLabel,
+        )
+    }
+
+    @Composable
+    private fun ContactList(
+        items: List<ContactInfo>,
+        onCopy: (ContactInfo) -> Unit,
+        onDial: (String) -> Unit,
+        onReply: (String) -> Unit,
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(items) { index, contact ->
+                ContactItem(
+                    name = contact.name,
+                    phoneNumber = contact.phoneNumber,
+                    onCopy = { onCopy(contact) },
+                    onDial = { onDial(contact.phoneNumber) },
+                    onReply = { onReply(contact.phoneNumber) },
+                )
+                if (index < items.size - 1) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ContactItem(
+        name: String,
+        phoneNumber: String,
+        onCopy: () -> Unit,
+        onDial: () -> Unit,
+        onReply: () -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFFFFF),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFE5E5EA),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 14.dp, horizontal = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                ) {
+                    CupertinoText(
+                        text = name,
+                        style = CupertinoTheme.typography.body,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    CupertinoText(
+                        text = phoneNumber,
+                        style = CupertinoTheme.typography.caption1,
+                        color = CupertinoTheme.colorScheme.secondaryLabel,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                // 复制
+                CupertinoButton(
+                    onClick = onCopy,
+                    size = CupertinoButtonSize.Small,
+                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                ) {
+                    CupertinoText(text = getString(R.string.copy))
+                }
+                // 拨打
+                CupertinoButton(
+                    onClick = onDial,
+                    size = CupertinoButtonSize.Small,
+                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                ) {
+                    CupertinoText(text = getString(R.string.call))
+                }
+                // 回复（发短信）
+                CupertinoButton(
+                    onClick = onReply,
+                    size = CupertinoButtonSize.Small,
+                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                ) {
+                    CupertinoText(text = getString(R.string.reply))
                 }
             }
         }
@@ -235,10 +332,11 @@ class ContactQueryFragment : BaseFragment<FragmentClientContactQueryBinding?>() 
         if (!TextUtils.isEmpty(clientSignKey)) {
             msgMap["sign"] = HttpServerUtils.calcSign(timestamp.toString(), clientSignKey)
         }
-        msgMap["data"] = if (keyword.isDigitsOnly())
+        msgMap["data"] = if (android.text.TextUtils.isDigitsOnly(keyword)) {
             ContactQueryData(1, 20, keyword, null)
-        else
+        } else {
             ContactQueryData(1, 20, null, keyword)
+        }
 
         var requestMsg: String = Gson().toJson(msgMap)
         Log.i(TAG, "requestMsg:$requestMsg")
