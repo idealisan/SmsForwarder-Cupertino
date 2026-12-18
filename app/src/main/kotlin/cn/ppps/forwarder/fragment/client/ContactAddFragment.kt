@@ -1,14 +1,17 @@
 package cn.ppps.forwarder.fragment.client
 
-import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,7 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentClientContactAddBinding
@@ -110,20 +117,40 @@ class ContactAddFragment : BaseFragment<FragmentClientContactAddBinding?>() {
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 通讯录图标（用文本符号代替）
-                    CupertinoText(
-                        text = "📇",
+                    // 标题区域
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CupertinoText(
+                            text = "📇",
+                            style = TextStyle(fontSize = 40.sp),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_contact_add),
+                            style = TextStyle(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_contact_add_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 输入表单卡片
+                    InputCard(
+                        phoneNumbers = phoneNumbers,
+                        onPhoneNumbersChange = { phoneNumbers = it },
+                        name = name,
+                        onNameChange = { name = it },
                     )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // 手机号码
-                    fieldRow(label = getString(R.string.phone_numbers), value = phoneNumbers, onChange = { phoneNumbers = it }, hint = getString(R.string.phone_numbers_hint))
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // 姓名
-                    fieldRow(label = getString(R.string.display_name), value = name, onChange = { name = it }, hint = getString(R.string.display_name))
 
                     Spacer(modifier = Modifier.height(24.dp))
 
@@ -153,14 +180,51 @@ class ContactAddFragment : BaseFragment<FragmentClientContactAddBinding?>() {
     }
 
     @Composable
-    private fun fieldRow(
+    private fun InputCard(
+        phoneNumbers: String,
+        onPhoneNumbersChange: (String) -> Unit,
+        name: String,
+        onNameChange: (String) -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFFFFF),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFE5E5EA),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 16.dp, horizontal = 16.dp),
+        ) {
+            InputRow(
+                label = getString(R.string.phone_numbers),
+                value = phoneNumbers,
+                onChange = onPhoneNumbersChange,
+                hint = getString(R.string.phone_numbers_hint),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            InputRow(
+                label = getString(R.string.display_name),
+                value = name,
+                onChange = onNameChange,
+                hint = getString(R.string.display_name_hint),
+            )
+        }
+    }
+
+    @Composable
+    private fun InputRow(
         label: String,
         value: String,
         onChange: (String) -> Unit,
         hint: String,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             CupertinoText(
                 text = label,
@@ -173,6 +237,7 @@ class ContactAddFragment : BaseFragment<FragmentClientContactAddBinding?>() {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
+            Spacer(modifier = Modifier.height(4.dp))
             CupertinoText(
                 text = hint,
                 style = CupertinoTheme.typography.caption1,
@@ -189,7 +254,7 @@ class ContactAddFragment : BaseFragment<FragmentClientContactAddBinding?>() {
         val timestamp = System.currentTimeMillis()
         msgMap["timestamp"] = timestamp
         val clientSignKey = HttpServerUtils.clientSignKey
-        if (TextUtils.isEmpty(clientSignKey).not()) {
+        if (!android.text.TextUtils.isEmpty(clientSignKey)) {
             msgMap["sign"] = HttpServerUtils.calcSign(timestamp.toString(), clientSignKey)
         }
 
