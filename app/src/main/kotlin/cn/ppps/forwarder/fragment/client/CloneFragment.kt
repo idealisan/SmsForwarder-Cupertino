@@ -5,7 +5,8 @@ import android.os.Environment
 import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,8 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.activity.MainActivity
@@ -137,173 +143,292 @@ class CloneFragment : BaseFragment<FragmentClientCloneBinding?>() {
         CupertinoTheme {
             CupertinoSurface(modifier = Modifier.fillMaxSize()) {
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 16.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    // 标题区域
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CupertinoText(
+                            text = "🔄",
+                            style = TextStyle(fontSize = 40.sp),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_clone),
+                            style = TextStyle(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_clone_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
                     // Tab 选择（网络/离线）
                     if (showTab) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            repeat(tabTitles.size) { index ->
-                                CupertinoButton(
-                                    onClick = {
-                                        if (index == 1) {
-                                            showNetwork = false
-                                            showOffline = true
-                                        } else {
-                                            showNetwork = true
-                                            showOffline = false
-                                        }
-                                    },
-                                    size = CupertinoButtonSize.Small,
-                                    colors = if ((index == 0 && showNetwork) || (index == 1 && showOffline))
-                                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
-                                    else
-                                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
-                                ) {
-                                    CupertinoText(text = tabTitles[index])
+                        ModeSegment(
+                            selected = if (showNetwork) 0 else 1,
+                            onSelect = { index ->
+                                if (index == 1) {
+                                    showNetwork = false
+                                    showOffline = true
+                                } else {
+                                    showNetwork = true
+                                    showOffline = false
                                 }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
+                            },
+                            titles = tabTitles,
+                        )
+                        Spacer(modifier = Modifier.height(20.dp))
                     }
 
                     // 网络模式（推送/拉取）
                     if (showNetwork) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Spacer(modifier = Modifier.height(30.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                // 推送
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    CupertinoButton(
-                                        onClick = {
-                                            pushSeconds = SettingUtils.requestTimeout
-                                            pushData(uiState)
-                                        },
-                                        size = CupertinoButtonSize.Small,
-                                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
-                                    ) {
-                                        CupertinoText(
-                                            text = if (pushSeconds > 0) getString(R.string.seconds_n, pushSeconds) else getString(R.string.push),
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    CupertinoText(text = getString(R.string.old_mobile_phone))
-                                }
-                                Spacer(modifier = Modifier.width(60.dp))
-                                // 拉取
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    CupertinoButton(
-                                        onClick = {
-                                            pullSeconds = SettingUtils.requestTimeout
-                                            pullData(uiState)
-                                        },
-                                        size = CupertinoButtonSize.Small,
-                                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
-                                    ) {
-                                        CupertinoText(
-                                            text = if (pullSeconds > 0) getString(R.string.seconds_n, pullSeconds) else getString(R.string.pull),
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    CupertinoText(text = getString(R.string.new_mobile_phone))
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(20.dp))
-                            CupertinoText(
-                                text = getString(R.string.operating_instruction),
-                                style = CupertinoTheme.typography.caption1,
-                                color = CupertinoTheme.colorScheme.secondaryLabel,
-                            )
-                        }
+                        NetworkModeCard(
+                            pushSeconds = pushSeconds,
+                            onPushSecondsChange = { pushSeconds = it },
+                            onPushClick = {
+                                pushSeconds = SettingUtils.requestTimeout
+                                pushData(uiState)
+                            },
+                            pullSeconds = pullSeconds,
+                            onPullSecondsChange = { pullSeconds = it },
+                            onPullClick = {
+                                pullSeconds = SettingUtils.requestTimeout
+                                pullData(uiState)
+                            },
+                            instruction = getString(R.string.operating_instruction),
+                        )
                     }
 
                     // 离线模式（导出/导入）
                     if (showOffline) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Spacer(modifier = Modifier.height(30.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                // 导出
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    CupertinoButton(
-                                        onClick = {
-                                            exportSeconds = 3
-                                            exportData(backupPath)
-                                        },
-                                        size = CupertinoButtonSize.Small,
-                                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
-                                    ) {
-                                        CupertinoText(
-                                            text = if (exportSeconds > 0) getString(R.string.seconds_n, exportSeconds) else getString(R.string.export),
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    CupertinoText(text = getString(R.string.old_mobile_phone))
-                                }
-                                Spacer(modifier = Modifier.width(60.dp))
-                                // 导入
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    CupertinoButton(
-                                        onClick = {
-                                            importSeconds = 3
-                                            importData(backupPath)
-                                        },
-                                        size = CupertinoButtonSize.Small,
-                                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
-                                    ) {
-                                        CupertinoText(
-                                            text = if (importSeconds > 0) getString(R.string.seconds_n, importSeconds) else getString(R.string.imports),
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    CupertinoText(text = getString(R.string.new_mobile_phone))
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(20.dp))
-                            CupertinoText(
-                                text = getString(R.string.tips_backup_path),
-                                style = CupertinoTheme.typography.body,
-                                color = CupertinoTheme.colorScheme.secondaryLabel,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            CupertinoText(
-                                text = backupPath,
-                                style = CupertinoTheme.typography.caption1,
-                                color = CupertinoTheme.colorScheme.secondaryLabel,
-                            )
-                            Spacer(modifier = Modifier.height(20.dp))
-                            CupertinoText(
-                                text = getString(R.string.operating_instruction_offline),
-                                style = CupertinoTheme.typography.caption1,
-                                color = CupertinoTheme.colorScheme.secondaryLabel,
-                            )
-                        }
+                        OfflineModeCard(
+                            backupPath = backupPath,
+                            exportSeconds = exportSeconds,
+                            onExportSecondsChange = { exportSeconds = it },
+                            onExportClick = {
+                                exportSeconds = 3
+                                exportData(backupPath)
+                            },
+                            importSeconds = importSeconds,
+                            onImportSecondsChange = { importSeconds = it },
+                            onImportClick = {
+                                importSeconds = 3
+                                importData(backupPath)
+                            },
+                            instruction = getString(R.string.operating_instruction_offline),
+                        )
                     }
                 }
             }
         }
+    }
+
+    @Composable
+    private fun ModeSegment(
+        selected: Int,
+        onSelect: (Int) -> Unit,
+        titles: Array<String>,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            titles.forEachIndexed { index, title ->
+                val isSelected = (index == 0 && selected == 0) || (index == 1 && selected == 1)
+                CupertinoButton(
+                    onClick = { onSelect(index) },
+                    size = CupertinoButtonSize.Small,
+                    colors = if (isSelected)
+                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+                    else
+                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                ) {
+                    CupertinoText(text = title)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun NetworkModeCard(
+        pushSeconds: Int,
+        onPushSecondsChange: (Int) -> Unit,
+        onPushClick: () -> Unit,
+        pullSeconds: Int,
+        onPullSecondsChange: (Int) -> Unit,
+        onPullClick: () -> Unit,
+        instruction: String,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFFFFF),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFE5E5EA),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 16.dp, horizontal = 16.dp),
+        ) {
+            ActionPair(
+                leftLabel = getString(R.string.old_mobile_phone),
+                leftButtonText = if (pushSeconds > 0) getString(R.string.seconds_n, pushSeconds) else getString(R.string.push),
+                leftSeconds = pushSeconds,
+                onLeftSecondsChange = onPushSecondsChange,
+                onLeftClick = onPushClick,
+                rightLabel = getString(R.string.new_mobile_phone),
+                rightButtonText = if (pullSeconds > 0) getString(R.string.seconds_n, pullSeconds) else getString(R.string.pull),
+                rightSeconds = pullSeconds,
+                onRightSecondsChange = onPullSecondsChange,
+                onRightClick = onPullClick,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            InstructionText(text = instruction)
+        }
+    }
+
+    @Composable
+    private fun OfflineModeCard(
+        backupPath: String,
+        exportSeconds: Int,
+        onExportSecondsChange: (Int) -> Unit,
+        onExportClick: () -> Unit,
+        importSeconds: Int,
+        onImportSecondsChange: (Int) -> Unit,
+        onImportClick: () -> Unit,
+        instruction: String,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFFFFF),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFE5E5EA),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 16.dp, horizontal = 16.dp),
+        ) {
+            ActionPair(
+                leftLabel = getString(R.string.old_mobile_phone),
+                leftButtonText = if (exportSeconds > 0) getString(R.string.seconds_n, exportSeconds) else getString(R.string.export),
+                leftSeconds = exportSeconds,
+                onLeftSecondsChange = onExportSecondsChange,
+                onLeftClick = onExportClick,
+                rightLabel = getString(R.string.new_mobile_phone),
+                rightButtonText = if (importSeconds > 0) getString(R.string.seconds_n, importSeconds) else getString(R.string.imports),
+                rightSeconds = importSeconds,
+                onRightSecondsChange = onImportSecondsChange,
+                onRightClick = onImportClick,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CupertinoText(
+                    text = getString(R.string.tips_backup_path),
+                    style = CupertinoTheme.typography.body,
+                    color = CupertinoTheme.colorScheme.secondaryLabel,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                CupertinoText(
+                    text = backupPath,
+                    style = CupertinoTheme.typography.caption1,
+                    color = CupertinoTheme.colorScheme.secondaryLabel,
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            InstructionText(text = instruction)
+        }
+    }
+
+    @Composable
+    private fun ActionPair(
+        leftLabel: String,
+        leftButtonText: String,
+        leftSeconds: Int,
+        onLeftSecondsChange: (Int) -> Unit,
+        onLeftClick: () -> Unit,
+        rightLabel: String,
+        rightButtonText: String,
+        rightSeconds: Int,
+        onRightSecondsChange: (Int) -> Unit,
+        onRightClick: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+        ) {
+            ActionColumn(
+                label = leftLabel,
+                buttonText = leftButtonText,
+                seconds = leftSeconds,
+                onSecondsChange = onLeftSecondsChange,
+                onClick = onLeftClick,
+            )
+            Spacer(modifier = Modifier.width(60.dp))
+            ActionColumn(
+                label = rightLabel,
+                buttonText = rightButtonText,
+                seconds = rightSeconds,
+                onSecondsChange = onRightSecondsChange,
+                onClick = onRightClick,
+            )
+        }
+    }
+
+    @Composable
+    private fun ActionColumn(
+        label: String,
+        buttonText: String,
+        seconds: Int,
+        onSecondsChange: (Int) -> Unit,
+        onClick: () -> Unit,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CupertinoButton(
+                onClick = onClick,
+                size = CupertinoButtonSize.Small,
+                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+            ) {
+                CupertinoText(text = buttonText)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            CupertinoText(text = label)
+        }
+    }
+
+    @Composable
+    private fun InstructionText(text: String) {
+        CupertinoText(
+            text = text,
+            style = CupertinoTheme.typography.caption1,
+            color = CupertinoTheme.colorScheme.secondaryLabel,
+        )
     }
 
     // ==================== 推送配置 ====================
