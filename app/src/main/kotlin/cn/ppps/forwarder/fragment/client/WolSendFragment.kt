@@ -2,6 +2,8 @@ package cn.ppps.forwarder.fragment.client
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,10 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
-import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.databinding.FragmentClientWolSendBinding
 import cn.ppps.forwarder.server.model.BaseResponse
 import cn.ppps.forwarder.utils.Base64
@@ -110,25 +116,42 @@ class WolSendFragment : BaseFragment<FragmentClientWolSendBinding?>() {
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 电脑图标（用文本符号代替）
-                    CupertinoText(
-                        text = "💻",
+                    // 标题区域
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CupertinoText(
+                            text = "💻",
+                            style = TextStyle(fontSize = 40.sp),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_wol),
+                            style = TextStyle(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_wol_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 输入表单卡片
+                    InputCard(
+                        mac = mac,
+                        onMacChange = { mac = it },
+                        ip = ip,
+                        onIpChange = { ip = it },
+                        port = port,
+                        onPortChange = { port = it },
                     )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // MAC
-                    fieldRow(label = getString(R.string.mac), value = mac, onChange = { mac = it }, hint = getString(R.string.mac_hint))
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // IP
-                    fieldRow(label = getString(R.string.broadcast_address), value = ip, onChange = { ip = it }, hint = getString(R.string.ip_hint))
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // 端口
-                    fieldRow(label = getString(R.string.port), value = port, onChange = { port = it }, hint = getString(R.string.wol_port_hint))
 
                     Spacer(modifier = Modifier.height(24.dp))
 
@@ -190,61 +213,22 @@ class WolSendFragment : BaseFragment<FragmentClientWolSendBinding?>() {
                         }
                     }
 
-                    // 历史记录对话框（简化为列表显示）
+                    // 历史记录面板
                     if (showHistory && wolHistory.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                        ) {
-                            CupertinoText(
-                                text = getString(R.string.server_history),
-                                style = CupertinoTheme.typography.body,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            wolHistory.entries.forEach { (key, value) ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    CupertinoText(
-                                        text = key,
-                                        style = CupertinoTheme.typography.body,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    CupertinoText(
-                                        text = value,
-                                        style = CupertinoTheme.typography.caption1,
-                                        color = CupertinoTheme.colorScheme.secondaryLabel,
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    CupertinoButton(
-                                        onClick = {
-                                            mac = key
-                                            ip = value
-                                            showHistory = false
-                                        },
-                                        size = CupertinoButtonSize.Small,
-                                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
-                                    ) {
-                                        CupertinoText(text = getString(R.string.select))
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            CupertinoButton(
-                                onClick = {
-                                    wolHistory.clear()
-                                    HttpServerUtils.wolHistory = ""
-                                    showHistory = false
-                                    XToastUtils.success(getString(R.string.clear_history))
-                                },
-                                size = CupertinoButtonSize.Small,
-                                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
-                            ) {
-                                CupertinoText(text = getString(R.string.clear_history))
-                            }
-                        }
+                        HistoryPanel(
+                            entries = wolHistory.entries.toList(),
+                            onSelect = { key, value ->
+                                mac = key
+                                ip = value
+                                showHistory = false
+                            },
+                            onClear = {
+                                wolHistory.clear()
+                                HttpServerUtils.wolHistory = ""
+                                showHistory = false
+                                XToastUtils.success(getString(R.string.clear_history))
+                            },
+                        )
                     }
                 }
             }
@@ -252,14 +236,60 @@ class WolSendFragment : BaseFragment<FragmentClientWolSendBinding?>() {
     }
 
     @Composable
-    private fun fieldRow(
+    private fun InputCard(
+        mac: String,
+        onMacChange: (String) -> Unit,
+        ip: String,
+        onIpChange: (String) -> Unit,
+        port: String,
+        onPortChange: (String) -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFFFFF),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFE5E5EA),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 16.dp, horizontal = 16.dp),
+        ) {
+            InputRow(
+                label = getString(R.string.mac),
+                value = mac,
+                onChange = onMacChange,
+                hint = getString(R.string.mac_hint),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            InputRow(
+                label = getString(R.string.broadcast_address),
+                value = ip,
+                onChange = onIpChange,
+                hint = getString(R.string.ip_hint),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            InputRow(
+                label = getString(R.string.port),
+                value = port,
+                onChange = onPortChange,
+                hint = getString(R.string.wol_port_hint),
+            )
+        }
+    }
+
+    @Composable
+    private fun InputRow(
         label: String,
         value: String,
         onChange: (String) -> Unit,
         hint: String,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             CupertinoText(
                 text = label,
@@ -272,11 +302,77 @@ class WolSendFragment : BaseFragment<FragmentClientWolSendBinding?>() {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
+            Spacer(modifier = Modifier.height(4.dp))
             CupertinoText(
                 text = hint,
                 style = CupertinoTheme.typography.caption1,
                 color = CupertinoTheme.colorScheme.secondaryLabel,
             )
+        }
+    }
+
+    @Composable
+    private fun HistoryPanel(
+        entries: List<Map.Entry<String, String>>,
+        onSelect: (String, String) -> Unit,
+        onClear: () -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFFFFF),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFE5E5EA),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 16.dp, horizontal = 16.dp),
+        ) {
+            CupertinoText(
+                text = getString(R.string.server_history),
+                style = CupertinoTheme.typography.body,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            entries.forEachIndexed { index, entry ->
+                val (key, value) = entry
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CupertinoText(
+                        text = key,
+                        style = CupertinoTheme.typography.body,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CupertinoText(
+                        text = value,
+                        style = CupertinoTheme.typography.caption1,
+                        color = CupertinoTheme.colorScheme.secondaryLabel,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    CupertinoButton(
+                        onClick = { onSelect(key, value) },
+                        size = CupertinoButtonSize.Small,
+                        colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors(),
+                    ) {
+                        CupertinoText(text = getString(R.string.select))
+                    }
+                }
+                if (index < entries.size - 1) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            CupertinoButton(
+                onClick = onClear,
+                size = CupertinoButtonSize.Small,
+                colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+            ) {
+                CupertinoText(text = getString(R.string.clear_history))
+            }
         }
     }
 
