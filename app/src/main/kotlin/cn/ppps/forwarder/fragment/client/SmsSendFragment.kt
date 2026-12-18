@@ -1,8 +1,9 @@
 package cn.ppps.forwarder.fragment.client
 
-import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,7 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentClientSmsSendBinding
@@ -77,7 +83,7 @@ class SmsSendFragment : BaseFragment<FragmentClientSmsSendBinding?>() {
     override fun initViews() {
         // 卡槽信息
         val serverConfigStr = HttpServerUtils.serverConfig
-        if (TextUtils.isEmpty(serverConfigStr).not()) {
+        if (!XRouterTextUtils.isEmpty(serverConfigStr)) {
             val serverConfig: ConfigData = Gson().fromJson(serverConfigStr, object : TypeToken<ConfigData>() {}.type)
             uiState.sim1Label.value = "SIM1：${serverConfig.extraSim1}"
             uiState.sim2Label.value = "SIM2：${serverConfig.extraSim2}"
@@ -133,77 +139,44 @@ class SmsSendFragment : BaseFragment<FragmentClientSmsSendBinding?>() {
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 手机图标（用文本符号代替）
-                    CupertinoText(
-                        text = "📱",
+                    // 标题区域
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CupertinoText(
+                            text = "📱",
+                            style = TextStyle(fontSize = 40.sp),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_sms_send),
+                            style = TextStyle(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_sms_send_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 输入表单卡片
+                    InputCard(
+                        simSlot = simSlot,
+                        onSimSlotChange = { simSlot = it; uiState.simSlot.value = it },
+                        sim1Label = uiState.sim1Label.value,
+                        sim2Label = uiState.sim2Label.value,
+                        phoneNumbers = phoneNumbers,
+                        onPhoneNumbersChange = { phoneNumbers = it },
+                        msgContent = msgContent,
+                        onMsgContentChange = { msgContent = it },
                     )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // SIM 卡槽选择
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    ) {
-                        CupertinoText(
-                            text = getString(R.string.sim_slot),
-                            style = CupertinoTheme.typography.body,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CupertinoSwitch(
-                                checked = simSlot == 1,
-                                onCheckedChange = {
-                                    simSlot = 1
-                                    uiState.simSlot.value = 1
-                                },
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            CupertinoText(
-                                text = uiState.sim1Label.value,
-                                style = CupertinoTheme.typography.body,
-                            )
-                            Spacer(modifier = Modifier.width(24.dp))
-                            CupertinoSwitch(
-                                checked = simSlot == 2,
-                                onCheckedChange = {
-                                    simSlot = 2
-                                    uiState.simSlot.value = 2
-                                },
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            CupertinoText(
-                                text = uiState.sim2Label.value,
-                                style = CupertinoTheme.typography.body,
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // 手机号码
-                    fieldRow(label = getString(R.string.phone_numbers), value = phoneNumbers, onChange = { phoneNumbers = it }, hint = getString(R.string.phone_numbers_hint))
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // 短信内容
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    ) {
-                        CupertinoText(
-                            text = getString(R.string.msg_content),
-                            style = CupertinoTheme.typography.body,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        BasicTextField(
-                            value = msgContent,
-                            onValueChange = { newValue: String -> msgContent = newValue },
-                            modifier = Modifier.fillMaxWidth().height(120.dp),
-                            singleLine = false,
-                        )
-                    }
 
                     Spacer(modifier = Modifier.height(24.dp))
 
@@ -240,14 +213,111 @@ class SmsSendFragment : BaseFragment<FragmentClientSmsSendBinding?>() {
     }
 
     @Composable
-    private fun fieldRow(
+    private fun InputCard(
+        simSlot: Int,
+        onSimSlotChange: (Int) -> Unit,
+        sim1Label: String,
+        sim2Label: String,
+        phoneNumbers: String,
+        onPhoneNumbersChange: (String) -> Unit,
+        msgContent: String,
+        onMsgContentChange: (String) -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFFFFF),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFE5E5EA),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 16.dp, horizontal = 16.dp),
+        ) {
+            // SIM 卡槽选择
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                CupertinoText(
+                    text = getString(R.string.sim_slot),
+                    style = CupertinoTheme.typography.body,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CupertinoSwitch(
+                        checked = simSlot == 1,
+                        onCheckedChange = { onSimSlotChange(1) },
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    CupertinoText(
+                        text = sim1Label,
+                        style = CupertinoTheme.typography.body,
+                    )
+                    Spacer(modifier = Modifier.width(24.dp))
+                    CupertinoSwitch(
+                        checked = simSlot == 2,
+                        onCheckedChange = { onSimSlotChange(2) },
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    CupertinoText(
+                        text = sim2Label,
+                        style = CupertinoTheme.typography.body,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 手机号码
+            InputRow(
+                label = getString(R.string.phone_numbers),
+                value = phoneNumbers,
+                onChange = onPhoneNumbersChange,
+                hint = getString(R.string.phone_numbers_hint),
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 短信内容
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                CupertinoText(
+                    text = getString(R.string.msg_content),
+                    style = CupertinoTheme.typography.body,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                BasicTextField(
+                    value = msgContent,
+                    onValueChange = { newValue: String -> onMsgContentChange(newValue) },
+                    modifier = Modifier.fillMaxWidth().height(120.dp),
+                    singleLine = false,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                CupertinoText(
+                    text = getString(R.string.msg_content_hint),
+                    style = CupertinoTheme.typography.caption1,
+                    color = CupertinoTheme.colorScheme.secondaryLabel,
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun InputRow(
         label: String,
         value: String,
         onChange: (String) -> Unit,
         hint: String,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             CupertinoText(
                 text = label,
@@ -260,6 +330,7 @@ class SmsSendFragment : BaseFragment<FragmentClientSmsSendBinding?>() {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
+            Spacer(modifier = Modifier.height(4.dp))
             CupertinoText(
                 text = hint,
                 style = CupertinoTheme.typography.caption1,
@@ -276,7 +347,7 @@ class SmsSendFragment : BaseFragment<FragmentClientSmsSendBinding?>() {
         val timestamp = System.currentTimeMillis()
         msgMap["timestamp"] = timestamp
         val clientSignKey = HttpServerUtils.clientSignKey
-        if (TextUtils.isEmpty(clientSignKey).not()) {
+        if (!XRouterTextUtils.isEmpty(clientSignKey)) {
             msgMap["sign"] = HttpServerUtils.calcSign(timestamp.toString(), clientSignKey)
         }
 
