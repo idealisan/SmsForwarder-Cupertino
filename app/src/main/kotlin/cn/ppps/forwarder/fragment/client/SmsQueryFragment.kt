@@ -1,9 +1,9 @@
 package cn.ppps.forwarder.fragment.client
 
-import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,16 +14,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentClientSmsQueryBinding
@@ -31,14 +35,12 @@ import cn.ppps.forwarder.entity.SmsInfo
 import cn.ppps.forwarder.server.model.BaseResponse
 import cn.ppps.forwarder.server.model.SmsQueryData
 import cn.ppps.forwarder.utils.Base64
-import cn.ppps.forwarder.utils.DataProvider.emptySmsInfo
 import cn.ppps.forwarder.utils.EVENT_KEY_PHONE_NUMBERS
 import cn.ppps.forwarder.utils.EVENT_KEY_SIM_SLOT
 import cn.ppps.forwarder.utils.HttpServerUtils
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.RSACrypt
 import cn.ppps.forwarder.utils.SM4Crypt
-import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -49,10 +51,9 @@ import com.xuexiang.xhttp2.exception.ApiException
 import com.xuexiang.xpage.annotation.Page
 import com.xuexiang.xpage.base.XPageActivity
 import com.xuexiang.xpage.core.PageOption
-import com.xuexiang.xrouter.utils.TextUtils as XRouterTextUtils
+import com.xuexiang.xui.widget.actionbar.TitleBar
 import com.xuexiang.xutil.data.ConvertTools
 import com.xuexiang.xutil.data.DateUtils
-import com.xuexiang.xui.widget.actionbar.TitleBar
 import io.github.robinpcrd.cupertino.CupertinoButton
 import io.github.robinpcrd.cupertino.CupertinoButtonSize
 import io.github.robinpcrd.cupertino.CupertinoSurface
@@ -104,7 +105,6 @@ class SmsQueryFragment : BaseFragment<FragmentClientSmsQueryBinding?>() {
         }
 
         val context = LocalContext.current
-        val smsTypeOptions = arrayOf(getString(R.string.sms_type_option_receive), getString(R.string.sms_type_option_send))
 
         CupertinoTheme {
             CupertinoSurface(modifier = Modifier.fillMaxSize()) {
@@ -114,40 +114,43 @@ class SmsQueryFragment : BaseFragment<FragmentClientSmsQueryBinding?>() {
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 短信类型选择（两个按钮）
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    // 标题区域
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        CupertinoButton(
-                            onClick = {
-                                smsType.value = 1
-                                uiState.smsType.value = 1
-                            },
-                            size = CupertinoButtonSize.Small,
-                            colors = if (smsType.value == 1)
-                                io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
-                            else
-                                io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
-                        ) {
-                            CupertinoText(text = smsTypeOptions[0])
-                        }
-                        CupertinoButton(
-                            onClick = {
-                                smsType.value = 2
-                                uiState.smsType.value = 2
-                            },
-                            size = CupertinoButtonSize.Small,
-                            colors = if (smsType.value == 2)
-                                io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
-                            else
-                                io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
-                        ) {
-                            CupertinoText(text = smsTypeOptions[1])
-                        }
+                        CupertinoText(
+                            text = "💬",
+                            style = TextStyle(fontSize = 40.sp),
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_sms_query),
+                            style = TextStyle(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_sms_query_tips),
+                            style = CupertinoTheme.typography.caption1,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 短信类型选择（两个按钮）
+                    SmsTypeSegment(
+                        selected = smsType.value,
+                        onSelect = { typeValue ->
+                            smsType.value = typeValue
+                            uiState.smsType.value = typeValue
+                        },
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     // 搜索框
                     Column(
@@ -158,7 +161,7 @@ class SmsQueryFragment : BaseFragment<FragmentClientSmsQueryBinding?>() {
                             style = CupertinoTheme.typography.body,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        BasicTextField(
+                        androidx.compose.foundation.text.BasicTextField(
                             value = keyword.value,
                             onValueChange = { newValue: String ->
                                 keyword.value = newValue
@@ -183,69 +186,157 @@ class SmsQueryFragment : BaseFragment<FragmentClientSmsQueryBinding?>() {
                         CupertinoText(text = getString(R.string.query))
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
+                    // 结果列表 / 空状态 / 加载中
                     if (isLoading.value) {
-                        CupertinoText(
-                            text = getString(R.string.loading),
-                            style = CupertinoTheme.typography.body,
-                        )
+                        LoadingState()
                     } else if (smsList.value.isEmpty()) {
-                        CupertinoText(
-                            text = getString(R.string.no_data),
-                            style = CupertinoTheme.typography.body,
-                            color = CupertinoTheme.colorScheme.secondaryLabel,
-                        )
+                        EmptyState()
                     } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            itemsIndexed(smsList.value) { index, sms ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        CupertinoText(
-                                            text = sms.number,
-                                            style = CupertinoTheme.typography.body,
-                                        )
-                                        CupertinoText(
-                                            text = DateUtils.getFriendlyTimeSpanByNow(sms.date),
-                                            style = CupertinoTheme.typography.caption1,
-                                            color = CupertinoTheme.colorScheme.secondaryLabel,
-                                        )
-                                        CupertinoText(
-                                            text = sms.content,
-                                            style = CupertinoTheme.typography.body,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    // 回复（发短信）
-                                    IconButton(
-                                        onClick = {
-                                            XToastUtils.info(getString(R.string.remote_sms) + sms.number)
-                                            LiveEventBus.get<Int>(EVENT_KEY_SIM_SLOT).post(sms.simId)
-                                            LiveEventBus.get<String>(EVENT_KEY_PHONE_NUMBERS).post(sms.number)
-                                            val activity = context as? XPageActivity
-                                            if (activity != null) {
-                                                PageOption.to(SmsSendFragment::class.java)
-                                                    .setNewActivity(true)
-                                                    .open(activity)
-                                            }
-                                        },
-                                    ) {
-                                        CupertinoText(text = getString(R.string.reply))
-                                    }
+                        SmsList(
+                            items = smsList.value,
+                            onReply = { number, simId ->
+                                XToastUtils.info(getString(R.string.remote_sms) + number)
+                                LiveEventBus.get<Int>(EVENT_KEY_SIM_SLOT).post(simId)
+                                LiveEventBus.get<String>(EVENT_KEY_PHONE_NUMBERS).post(number)
+                                val activity = context as? XPageActivity
+                                if (activity != null) {
+                                    PageOption.to(SmsSendFragment::class.java)
+                                        .setNewActivity(true)
+                                        .open(activity)
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SmsTypeSegment(
+        selected: Int,
+        onSelect: (Int) -> Unit,
+    ) {
+        val options = listOf(
+            Pair(1, getString(R.string.sms_type_option_receive)),
+            Pair(2, getString(R.string.sms_type_option_send)),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEachIndexed { index, (typeValue, label) ->
+                val isSelected = selected == typeValue
+                CupertinoButton(
+                    onClick = { onSelect(typeValue) },
+                    size = CupertinoButtonSize.Small,
+                    colors = if (isSelected)
+                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.tintedButtonColors()
+                    else
+                        io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                ) {
+                    CupertinoText(text = label)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun LoadingState() {
+        CupertinoText(
+            text = getString(R.string.loading),
+            style = CupertinoTheme.typography.body,
+        )
+    }
+
+    @Composable
+    private fun EmptyState() {
+        CupertinoText(
+            text = getString(R.string.no_data),
+            style = CupertinoTheme.typography.body,
+            color = CupertinoTheme.colorScheme.secondaryLabel,
+        )
+    }
+
+    @Composable
+    private fun SmsList(
+        items: List<SmsInfo>,
+        onReply: (String, Int) -> Unit,
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(items) { index, sms ->
+                SmsItem(
+                    number = sms.number,
+                    date = DateUtils.getFriendlyTimeSpanByNow(sms.date),
+                    content = sms.content,
+                    onReply = { onReply(sms.number, sms.simId) },
+                )
+                if (index < items.size - 1) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SmsItem(
+        number: String,
+        date: String,
+        content: String,
+        onReply: () -> Unit,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFFFFF),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFE5E5EA),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 14.dp, horizontal = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                ) {
+                    CupertinoText(
+                        text = number,
+                        style = CupertinoTheme.typography.body,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    CupertinoText(
+                        text = date,
+                        style = CupertinoTheme.typography.caption1,
+                        color = CupertinoTheme.colorScheme.secondaryLabel,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    CupertinoText(
+                        text = content,
+                        style = CupertinoTheme.typography.body,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                // 回复（发短信）
+                CupertinoButton(
+                    onClick = onReply,
+                    size = CupertinoButtonSize.Small,
+                    colors = io.github.robinpcrd.cupertino.CupertinoButtonDefaults.grayButtonColors(),
+                ) {
+                    CupertinoText(text = getString(R.string.reply))
                 }
             }
         }
@@ -261,7 +352,9 @@ class SmsQueryFragment : BaseFragment<FragmentClientSmsQueryBinding?>() {
         val timestamp = System.currentTimeMillis()
         msgMap["timestamp"] = timestamp
         val clientSignKey = HttpServerUtils.clientSignKey
-        if (!TextUtils.isEmpty(clientSignKey)) {
+        if (android.text.TextUtils.isEmpty(clientSignKey)) {
+            // no sign
+        } else {
             msgMap["sign"] = HttpServerUtils.calcSign(timestamp.toString(), clientSignKey)
         }
 
@@ -291,9 +384,9 @@ class SmsQueryFragment : BaseFragment<FragmentClientSmsQueryBinding?>() {
 
             3 -> {
                 try {
-                    val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
+                    val sm4Key = com.xuexiang.xutil.data.ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
                     val encryptCBC = SM4Crypt.encrypt(requestMsg.toByteArray(), sm4Key)
-                    requestMsg = ConvertTools.bytes2HexString(encryptCBC)
+                    requestMsg = com.xuexiang.xutil.data.ConvertTools.bytes2HexString(encryptCBC)
                     Log.i(TAG, "requestMsg: $requestMsg")
                 } catch (e: Exception) {
                     XToastUtils.error(getString(R.string.request_failed) + e.message)
@@ -325,8 +418,8 @@ class SmsQueryFragment : BaseFragment<FragmentClientSmsQueryBinding?>() {
                         json = RSACrypt.decryptByPublicKey(json, publicKey)
                         json = String(Base64.decode(json))
                     } else if (HttpServerUtils.clientSafetyMeasures == 3) {
-                        val sm4Key = ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
-                        val encryptCBC = ConvertTools.hexStringToByteArray(json)
+                        val sm4Key = com.xuexiang.xutil.data.ConvertTools.hexStringToByteArray(HttpServerUtils.clientSignKey)
+                        val encryptCBC = com.xuexiang.xutil.data.ConvertTools.hexStringToByteArray(json)
                         val decryptCBC = SM4Crypt.decrypt(encryptCBC, sm4Key)
                         json = String(decryptCBC)
                     }
