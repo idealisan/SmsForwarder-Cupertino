@@ -32,6 +32,9 @@ interface RuleDao {
     @Query("SELECT * FROM rule ORDER BY id DESC")
     fun flowAll(): Flow<List<Rule>>
 
+    @Query("SELECT * FROM rule ORDER BY id ASC")
+    suspend fun all(): List<Rule>
+
     @Query("SELECT * FROM rule WHERE enabled = 1 ORDER BY id ASC")
     suspend fun enabledRules(): List<Rule>
 

@@ -54,7 +54,16 @@ class ChannelEditActivity : AppCompatActivity() {
         deleteButton.setOnClickListener { confirmDelete() }
         deleteButton.visibility = if (channelId > 0) View.VISIBLE else View.GONE
 
-        if (channelId > 0) loadChannel()
+        if (channelId > 0) {
+            loadChannel()
+        } else {
+            val requestedType = intent.getStringExtra(EXTRA_TYPE)
+            if (requestedType != null) {
+                val typeIndex = channelTypeIndex(requestedType)
+                typeSpinner.setSelection(typeIndex)
+                showGroup(typeIndex)
+            }
+        }
     }
 
     private fun showGroup(position: Int) {
@@ -73,12 +82,7 @@ class ChannelEditActivity : AppCompatActivity() {
             val channel = withContext(Dispatchers.IO) { db.channelDao().get(channelId) } ?: return@launch
             nameEdit.setText(channel.name)
             enabledSwitch.isChecked = channel.enabled
-            val typeIndex = when (channel.type) {
-                ChannelType.WEBHOOK -> 1
-                ChannelType.BARK -> 2
-                ChannelType.EMAIL -> 3
-                else -> 0
-            }
+            val typeIndex = channelTypeIndex(channel.type)
             typeSpinner.setSelection(typeIndex)
             showGroup(typeIndex)
             when (channel.type) {
@@ -178,9 +182,15 @@ class ChannelEditActivity : AppCompatActivity() {
             enabled = enabledSwitch.isChecked
         )
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                if (channelId == 0L) db.channelDao().insert(channel) else db.channelDao().update(channel)
+            val savedId = withContext(Dispatchers.IO) {
+                if (channelId == 0L) {
+                    db.channelDao().insert(channel)
+                } else {
+                    db.channelDao().update(channel)
+                    channelId
+                }
             }
+            setResult(RESULT_OK, android.content.Intent().putExtra(EXTRA_RESULT_ID, savedId))
             Toast.makeText(this@ChannelEditActivity, R.string.saved, Toast.LENGTH_SHORT).show()
             finish()
         }
@@ -191,6 +201,13 @@ class ChannelEditActivity : AppCompatActivity() {
 
     private fun rawText(id: Int): String =
         findViewById<TextInputEditText>(id).text?.toString().orEmpty()
+
+    private fun channelTypeIndex(type: String): Int = when (type) {
+        ChannelType.WEBHOOK -> 1
+        ChannelType.BARK -> 2
+        ChannelType.EMAIL -> 3
+        else -> 0
+    }
 
     private fun typeName(type: String): String = when (type) {
         ChannelType.SMS -> getString(R.string.channel_type_sms)
@@ -220,5 +237,7 @@ class ChannelEditActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_ID = "id"
+        const val EXTRA_TYPE = "type"
+        const val EXTRA_RESULT_ID = "result_id"
     }
 }

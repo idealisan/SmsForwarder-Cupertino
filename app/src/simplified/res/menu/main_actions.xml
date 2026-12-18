@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_master_switch"
+        android:title="@string/master_switch"
+        app:actionLayout="@layout/action_master_switch"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_logs"
+        android:icon="@drawable/ic_log"
+        android:title="@string/tab_logs"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_settings"
+        android:icon="@drawable/ic_settings"
+        android:title="@string/tab_settings"
+        app:showAsAction="always" />
+</menu>

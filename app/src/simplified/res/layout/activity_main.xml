@@ -11,20 +11,41 @@
         android:layout_height="?attr/actionBarSize"
         android:background="?attr/colorSurface"
         android:elevation="2dp"
-        app:title="@string/tab_rules"
+        app:title="@string/app_name"
         app:titleTextColor="?attr/colorPrimary" />
 
     <FrameLayout
-        android:id="@+id/container"
+        android:id="@+id/canvas_container"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_weight="1">
 
-    <com.google.android.material.bottomnavigation.BottomNavigationView
-        android:id="@+id/bottom_nav"
+        <cn.ppps.forwarder.ui.NodeCanvasView
+            android:id="@+id/node_canvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/node_canvas_description"
+            android:layoutDirection="ltr" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/gesture_hint"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="?attr/colorSurface"
-        app:labelVisibilityMode="labeled"
-        app:menu="@menu/main_tabs" />
+        android:gravity="center"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="10dp"
+        android:text="@string/gesture_hint"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp" />
+
+    <FrameLayout
+        android:id="@+id/section_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
 </LinearLayout>

@@ -116,6 +116,34 @@
     <string name="unknown_channel_type">未知通道类型：%1$s</string>
     <string name="retrying">正在重试</string>
 
+    <string name="node_sources">信息源</string>
+    <string name="node_targets">目标</string>
+    <string name="node_add_target">添加目标</string>
+    <string name="node_add_target_hint">选择类型并配置</string>
+    <string name="node_canvas_description">左侧是信息源，右侧是转发目标。按住短信右侧圆点并拖到目标左侧圆点建立转发。</string>
+    <string name="source_sms">短信</string>
+    <string name="source_sms_active">全部短信</string>
+    <string name="source_sms_paused">已暂停</string>
+    <string name="target_unconfigured">待配置</string>
+    <string name="target_disabled">已停用</string>
+    <string name="gesture_hint">按住短信右侧圆点，拖到目标左侧；点击连线管理</string>
+    <string name="gesture_hint_empty">先添加右侧目标，或把短信圆点直接拖到“添加目标”</string>
+    <string name="choose_target_type">选择目标类型</string>
+    <string name="master_switch">转发</string>
+    <string name="forwarding_enabled">转发已开启</string>
+    <string name="forwarding_disabled">转发已暂停</string>
+    <string name="connection_created">已建立转发</string>
+    <string name="connection_exists">这个目标已经连接</string>
+    <string name="connection_config_incomplete">目标配置仍未完成，未建立转发</string>
+    <string name="connection_options_title">短信 → %1$s</string>
+    <string name="connection_action_edit">编辑匹配条件</string>
+    <string name="connection_action_edit_summary">编辑匹配条件：%1$s</string>
+    <string name="connection_action_pause">暂停此连接</string>
+    <string name="connection_action_resume">启用此连接</string>
+    <string name="connection_action_delete">删除连线</string>
+    <string name="confirm_delete_connection">确定删除这条转发连线？对应规则也会删除。</string>
+    <string name="default_connection_name">短信 → %1$s</string>
+
     <string name="sms_permission_missing">缺少发送短信权限</string>
     <string name="sms_no_phones">未填写目标手机号</string>
     <string name="sms_submitted">已提交 %1$d 个号码</string>

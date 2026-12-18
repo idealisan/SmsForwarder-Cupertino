@@ -39,6 +39,28 @@ object Ui {
         else -> ""
     }
 
+    fun channelIcon(type: String): Int = when (type) {
+        ChannelType.SMS -> R.drawable.ic_sms
+        ChannelType.WEBHOOK -> R.drawable.ic_webhook
+        ChannelType.BARK -> R.drawable.ic_bark
+        ChannelType.EMAIL -> R.drawable.ic_email
+        else -> R.drawable.ic_channel
+    }
+
+    fun isChannelConfigured(channel: Channel): Boolean = when (channel.type) {
+        ChannelType.SMS ->
+            Configs.parse(channel.config, SmsConfig::class.java).phones.isNotBlank()
+        ChannelType.WEBHOOK ->
+            Configs.parse(channel.config, WebhookConfig::class.java).url.isNotBlank()
+        ChannelType.BARK ->
+            Configs.parse(channel.config, BarkConfig::class.java).server.isNotBlank()
+        ChannelType.EMAIL -> {
+            val config = Configs.parse(channel.config, EmailConfig::class.java)
+            config.host.isNotBlank() && config.username.isNotBlank() && config.to.isNotBlank()
+        }
+        else -> false
+    }
+
     fun ruleSummary(context: Context, rule: Rule): String {
         if (rule.matchField == MatchField.ALL) return context.getString(R.string.all_messages)
         val field = when (rule.matchField) {
