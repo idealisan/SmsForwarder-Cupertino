@@ -3,13 +3,17 @@ package cn.ppps.forwarder.fragment.client
 import android.text.TextUtils
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.BaseFragment
 import cn.ppps.forwarder.databinding.FragmentClientLocationBinding
@@ -73,7 +81,7 @@ class LocationFragment : BaseFragment<FragmentClientLocationBinding?>() {
     @OptIn(ExperimentalCupertinoApi::class)
     @Composable
     private fun LocationContent() {
-        var locationItems by remember { mutableStateOf(emptyList<String>()) }
+        var locationItems by remember { mutableStateOf(emptyList<LocationItem>()) }
         var countDownSeconds by remember { mutableStateOf(0) }
         var isRefreshing by remember { mutableStateOf(false) }
 
@@ -113,37 +121,38 @@ class LocationFragment : BaseFragment<FragmentClientLocationBinding?>() {
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 定位图标（用文本符号代替）
-                    CupertinoText(
-                        text = "📍",
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    if (isRefreshing) {
+                    // 标题区域
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         CupertinoText(
-                            text = "定位中...",
-                            style = CupertinoTheme.typography.body,
+                            text = "📍",
+                            style = TextStyle(fontSize = 40.sp),
                         )
-                    } else if (locationItems.isEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
                         CupertinoText(
-                            text = "暂无定位数据",
-                            style = CupertinoTheme.typography.body,
+                            text = getString(R.string.api_location),
+                            style = TextStyle(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CupertinoText(
+                            text = getString(R.string.api_location_tips),
+                            style = CupertinoTheme.typography.caption1,
                             color = CupertinoTheme.colorScheme.secondaryLabel,
                         )
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            locationItems.forEach { item ->
-                                CupertinoText(
-                                    text = item,
-                                    style = CupertinoTheme.typography.body,
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                )
-                            }
-                        }
                     }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 定位信息卡片
+                    LocationCard(
+                        items = locationItems,
+                        isRefreshing = isRefreshing,
+                    )
 
                     Spacer(modifier = Modifier.height(24.dp))
 
@@ -169,6 +178,66 @@ class LocationFragment : BaseFragment<FragmentClientLocationBinding?>() {
                     ) {
                         CupertinoText(
                             text = if (countDownSeconds > 0) getString(R.string.seconds_n, countDownSeconds) else getString(R.string.refresh),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun LocationCard(
+        items: List<LocationItem>,
+        isRefreshing: Boolean,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    color = Color(0xFFFFFFFF),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFE5E5EA),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 16.dp, horizontal = 16.dp),
+        ) {
+            if (isRefreshing) {
+                CupertinoText(
+                    text = getString(R.string.loading),
+                    style = CupertinoTheme.typography.body,
+                    color = CupertinoTheme.colorScheme.secondaryLabel,
+                )
+            } else if (items.isEmpty()) {
+                CupertinoText(
+                    text = getString(R.string.no_data),
+                    style = CupertinoTheme.typography.body,
+                    color = CupertinoTheme.colorScheme.secondaryLabel,
+                )
+            } else {
+                items.forEachIndexed { index, item ->
+                    if (index > 0) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CupertinoText(
+                            text = item.label,
+                            style = CupertinoTheme.typography.body,
+                            color = CupertinoTheme.colorScheme.secondaryLabel,
+                            modifier = Modifier.width(80.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        CupertinoText(
+                            text = item.value,
+                            style = TextStyle(
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
                         )
                     }
                 }
@@ -257,12 +326,12 @@ class LocationFragment : BaseFragment<FragmentClientLocationBinding?>() {
                     if (resp.code == 200) {
                         XToastUtils.success(getString(R.string.request_succeeded))
                         val locationInfo = resp.data ?: return
-                        val items = mutableListOf<String>()
-                        items.add(String.format(getString(R.string.location_longitude), locationInfo.longitude))
-                        items.add(String.format(getString(R.string.location_latitude), locationInfo.latitude))
-                        if (locationInfo.address.isNotEmpty()) items.add(String.format(getString(R.string.location_address), locationInfo.address))
-                        if (locationInfo.time.isNotEmpty()) items.add(String.format(getString(R.string.location_time), locationInfo.time))
-                        if (locationInfo.provider.isNotEmpty()) items.add(String.format(getString(R.string.location_provider), locationInfo.provider))
+                        val items = mutableListOf<LocationItem>()
+                        items.add(LocationItem(getString(R.string.location_longitude), String.format(getString(R.string.location_longitude), locationInfo.longitude)))
+                        items.add(LocationItem(getString(R.string.location_latitude), String.format(getString(R.string.location_latitude), locationInfo.latitude)))
+                        if (locationInfo.address.isNotEmpty()) items.add(LocationItem(getString(R.string.location_address), String.format(getString(R.string.location_address), locationInfo.address)))
+                        if (locationInfo.time.isNotEmpty()) items.add(LocationItem(getString(R.string.location_time), String.format(getString(R.string.location_time), locationInfo.time)))
+                        if (locationInfo.provider.isNotEmpty()) items.add(LocationItem(getString(R.string.location_provider), String.format(getString(R.string.location_provider), locationInfo.provider)))
                         callback(LocationResult.Success(items))
                     } else {
                         callback(LocationResult.Failure(Exception(getString(R.string.request_failed) + resp.msg)))
@@ -278,7 +347,9 @@ class LocationFragment : BaseFragment<FragmentClientLocationBinding?>() {
     }
 
     private sealed class LocationResult {
-        data class Success(val data: List<String>) : LocationResult()
+        data class Success(val data: List<LocationItem>) : LocationResult()
         data class Failure(val exception: Exception?) : LocationResult()
     }
+
+    private data class LocationItem(val label: String, val value: String)
 }
