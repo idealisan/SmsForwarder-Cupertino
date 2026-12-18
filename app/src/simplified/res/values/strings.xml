@@ -1,0 +1,164 @@
+<resources>
+    <string name="app_name">短信转发器简版</string>
+    <string name="default_template">来自：{{from}}\n内容：{{content}}\n时间：{{time}}\n设备：{{device}}</string>
+    <string name="service_running">正在监听并转发短信</string>
+    <string name="service_channel_name">后台转发服务</string>
+
+    <string name="tab_rules">规则</string>
+    <string name="tab_channels">通道</string>
+    <string name="tab_logs">日志</string>
+    <string name="tab_settings">设置</string>
+
+    <string name="add">添加</string>
+    <string name="save">保存</string>
+    <string name="delete">删除</string>
+    <string name="cancel">取消</string>
+    <string name="retry">重试</string>
+    <string name="clear">清空</string>
+    <string name="enabled">启用</string>
+    <string name="disabled">停用</string>
+    <string name="name">名称</string>
+    <string name="name_hint">例如：验证码转发</string>
+    <string name="empty_rules">还没有转发规则，点击右下角添加</string>
+    <string name="empty_channels">还没有发送通道，点击右下角添加</string>
+    <string name="empty_logs">暂无转发记录</string>
+    <string name="recent_logs">最近 500 条记录</string>
+
+    <string name="match_field">匹配字段</string>
+    <string name="match_mode">匹配方式</string>
+    <string name="match_pattern">匹配内容</string>
+    <string name="match_pattern_hint">号码或关键词，留空仅在“全部短信”时有效</string>
+    <string name="channel">发送通道</string>
+    <string name="no_channel">还没有可用通道，请先新建</string>
+    <string name="create_channel">新建通道</string>
+    <string name="template">转发模板</string>
+    <string name="template_hint">支持 {{from}}、{{content}}、{{time}}、{{device}}、{{sim}}，留空使用默认模板</string>
+
+    <string name="channel_type">通道类型</string>
+    <string name="sms_phones">目标手机号</string>
+    <string name="sms_phones_hint">多个号码用逗号、分号或换行分隔</string>
+    <string name="sim_slot">发送卡槽</string>
+    <string name="webhook_url">Webhook 地址</string>
+    <string name="webhook_method">请求方法</string>
+    <string name="webhook_headers">请求头</string>
+    <string name="webhook_headers_hint">每行一个，格式：Key: Value</string>
+    <string name="webhook_body">请求体模板</string>
+    <string name="webhook_body_hint">留空使用规则模板，规则模板为空时使用默认 JSON；支持模板变量</string>
+    <string name="bark_server">Bark 推送地址</string>
+    <string name="bark_server_hint">例如 https://api.day.app/你的Key</string>
+    <string name="bark_group">分组（可选）</string>
+    <string name="email_host">SMTP 主机</string>
+    <string name="email_port">端口</string>
+    <string name="default_smtp_port">465</string>
+    <string name="email_ssl">SSL</string>
+    <string name="email_starttls">STARTTLS</string>
+    <string name="email_username">用户名</string>
+    <string name="email_password">密码/授权码</string>
+    <string name="email_from">发件人（可选）</string>
+    <string name="email_to">收件人</string>
+    <string name="email_subject">主题（可选）</string>
+
+    <string name="settings_enabled">启用短信转发</string>
+    <string name="settings_enabled_summary">关闭后收到的短信不会进入转发流程</string>
+    <string name="settings_device_name">设备名称</string>
+    <string name="settings_start_on_boot">开机启动</string>
+    <string name="settings_start_on_boot_summary">开机后启动后台转发服务</string>
+    <string name="settings_keep_alive">前台保活</string>
+    <string name="settings_keep_alive_summary">显示常驻通知，降低被系统回收的概率</string>
+    <string name="settings_permissions">权限状态</string>
+    <string name="settings_request_permissions">申请权限</string>
+    <string name="settings_battery">忽略电池优化</string>
+    <string name="settings_version">版本</string>
+
+    <string name="permission_receive_sms">接收短信</string>
+    <string name="permission_send_sms">发送短信</string>
+    <string name="permission_phone">读取卡槽</string>
+    <string name="permission_notifications">通知</string>
+    <string name="permission_granted">已授予</string>
+    <string name="permission_denied">未授予</string>
+
+    <string name="status_success">成功</string>
+    <string name="status_failed">失败</string>
+    <string name="status_pending">发送中</string>
+    <string name="log_target">%1$s → %2$s</string>
+    <string name="log_detail_title">转发详情</string>
+    <string name="log_detail_message">时间：%1$s\n来源：%2$s\n内容：%3$s\n规则：%4$s\n通道：%5$s\n结果：%6$s</string>
+    <string name="confirm_delete_rule">确定删除这条规则？</string>
+    <string name="confirm_delete_channel">确定删除这个通道？引用它的规则将无法发送。</string>
+    <string name="confirm_clear_logs">确定清空全部转发日志？</string>
+    <string name="saved">已保存</string>
+    <string name="deleted">已删除</string>
+    <string name="save_failed">保存失败，请检查填写内容</string>
+    <string name="retry_success">重试成功</string>
+    <string name="retry_failed">重试失败</string>
+    <string name="permission_rationale">接收和转发短信需要相关权限，请在设置中授予。</string>
+
+    <string name="unnamed_rule">未命名规则</string>
+    <string name="unnamed_channel">未命名通道</string>
+    <string name="channel_deleted">通道已删除</string>
+    <string name="channel_missing">发送通道不存在</string>
+    <string name="channel_disabled_message">发送通道已停用</string>
+    <string name="send_to_format">发送到：%1$s</string>
+    <string name="all_messages">全部短信</string>
+    <string name="match_field_sender">号码</string>
+    <string name="match_field_content">内容</string>
+    <string name="match_mode_contains">包含</string>
+    <string name="match_mode_equals">等于</string>
+    <string name="match_mode_starts_with">开头是</string>
+    <string name="match_mode_ends_with">结尾是</string>
+    <string name="match_mode_regex">正则</string>
+    <string name="rule_summary_format">%1$s %2$s：%3$s</string>
+    <string name="channel_type_sms">短信</string>
+    <string name="channel_type_webhook">Webhook</string>
+    <string name="channel_type_bark">Bark</string>
+    <string name="channel_type_email">邮件</string>
+    <string name="settings_version_format">%1$s %2$s</string>
+    <string name="unknown_channel_type">未知通道类型：%1$s</string>
+    <string name="retrying">正在重试</string>
+
+    <string name="sms_permission_missing">缺少发送短信权限</string>
+    <string name="sms_no_phones">未填写目标手机号</string>
+    <string name="sms_submitted">已提交 %1$d 个号码</string>
+    <string name="sms_send_failed">短信发送失败：%1$s</string>
+    <string name="webhook_url_missing">未填写 Webhook 地址</string>
+    <string name="webhook_request_failed">Webhook 请求失败：%1$s</string>
+    <string name="bark_server_missing">未填写 Bark 推送地址</string>
+    <string name="bark_default_title">短信来自 {{from}}</string>
+    <string name="bark_request_failed">Bark 请求失败：%1$s</string>
+    <string name="email_config_missing">SMTP 主机、用户名和收件人不能为空</string>
+    <string name="email_default_subject">短信转发：{{from}}</string>
+    <string name="email_submitted">邮件已提交</string>
+    <string name="email_send_failed">邮件发送失败：%1$s</string>
+    <string name="http_response">HTTP %1$d</string>
+    <string name="http_response_with_body">HTTP %1$d：%2$s</string>
+
+    <string-array name="match_fields">
+        <item>全部短信</item>
+        <item>发送者号码</item>
+        <item>短信内容</item>
+    </string-array>
+    <string-array name="match_modes">
+        <item>包含</item>
+        <item>等于</item>
+        <item>开头是</item>
+        <item>结尾是</item>
+        <item>正则</item>
+    </string-array>
+    <string-array name="channel_types">
+        <item>短信</item>
+        <item>Webhook</item>
+        <item>Bark</item>
+        <item>邮件</item>
+    </string-array>
+    <string-array name="sim_slots">
+        <item>默认卡</item>
+        <item>卡槽 1</item>
+        <item>卡槽 2</item>
+    </string-array>
+    <string-array name="http_methods">
+        <item>POST</item>
+        <item>GET</item>
+        <item>PUT</item>
+        <item>PATCH</item>
+    </string-array>
+</resources>

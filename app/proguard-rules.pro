@@ -272,14 +272,19 @@
 -keep class cn.ppps.forwarder.database.entity.** {*;}
 -keep class cn.ppps.forwarder.entity.** {*;}
 -keep class cn.ppps.forwarder.server.model.** {*;}
+-keep class cn.ppps.forwarder.data.** {*;}
 
 # javax.mail
 -dontwarn com.sun.**
 -dontwarn javax.mail.**
 -dontwarn javax.activation.**
+-dontwarn jakarta.mail.**
+-dontwarn jakarta.activation.**
 -keep class com.sun.** { *;}
 -keep class javax.mail.** { *;}
 -keep class javax.activation.** { *;}
+-keep class jakarta.mail.** { *;}
+-keep class jakarta.activation.** { *;}
 -keep class com.smailnet.emailkit.** { *;}
 -keep class cn.ppps.forwarder.utils.mail.** {*;}
 -keep class com.gitee.xuankaicat.kmnkt.** {*;}
